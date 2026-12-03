@@ -203,3 +203,55 @@ def test_rebuild_waits_for_the_running_import(cli, db_path):
     with import_lock.import_lock("synchro de l'appli"):
         assert ingest.main(["--rebuild"]) == 1
     assert backup.list_backups(db_path) == []
+
+
+def test_restore_puts_the_copy_back_and_saves_the_current_base(db_path):
+    copy = backup.backup_database(db_path, "sync", now=T0)
+    conn = db.connect(db_path)
+    db.upsert_player(conn, "puuid-02", "Other#TEST")
+    conn.close()
+    saved = backup.restore(copy, db_path)
+    assert players(db_path) == ["puuid-01"]
+    assert saved.name.endswith("-restore.db") and sorted(players(saved)) == ["puuid-01", "puuid-02"]
+
+
+def test_restoring_the_oldest_copy_when_the_folder_is_full(db_path, monkeypatch):
+    monkeypatch.setattr(backup, "KEEP", 3)
+    oldest = backup.backup_database(db_path, "sync", keep=3, now=T0)
+    conn = db.connect(db_path)
+    db.upsert_player(conn, "puuid-02", "Other#TEST")
+    conn.close()
+    for i in (1, 2):
+        backup.backup_database(db_path, "sync", keep=3, now=T0 + timedelta(minutes=i))
+    backup.restore(oldest, db_path)  # its "restore" copy must not prune it before it is read
+    assert players(db_path) == ["puuid-01"]
+    assert len(backup.list_backups(db_path)) == 3
+
+
+def test_restore_refuses_a_file_that_is_not_a_database(db_path, tmp_path):
+    bad = tmp_path / "bad.db"
+    bad.write_bytes(b"not sqlite at all, really" * 10)
+    with pytest.raises(backup.BackupError, match="pas une base SQLite valide"):
+        backup.restore(bad, db_path)
+    assert players(db_path) == ["puuid-01"]
+    assert backup.list_backups(db_path) == []
+
+
+def test_restore_waits_for_the_running_import(db_path):
+    from riftlab import import_lock
+
+    copy = backup.backup_database(db_path, "sync", now=T0)
+    with import_lock.import_lock("synchro de l'appli"), pytest.raises(import_lock.ImportBusy):
+        backup.restore(copy, db_path)
+
+
+def test_command_line(db_path, monkeypatch, capsys):
+    monkeypatch.setattr(db, "DB_PATH", db_path)
+    assert backup.main([]) == 0
+    name = backup.list_backups(db_path)[0].name
+    assert name.endswith("-manual.db")
+    assert backup.main(["--list"]) == 0
+    assert name in capsys.readouterr().out
+    assert backup.main(["--restore", name]) == 0
+    assert "Base restaurée" in capsys.readouterr().out
+    assert backup.main(["--restore", "missing.db"]) == 1

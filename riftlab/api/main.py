@@ -143,6 +143,55 @@ def get_costly_deaths(
     return {**queries.costly_deaths(costs, role or None, max(1, min(limit, 50))), "model": True}
 
 
+# --- goals (issue #4) ----------------------------------------------------------------
+
+
+class GoalIn(BaseModel):
+    stat: str
+    direction: Literal["at_least", "at_most"]
+    target: float
+    role: str | None = None  # None = all roles (then the dashboard's role filter applies)
+
+
+@app.get("/api/goals")
+def get_goals(role: str | None = None, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+    from riftlab.api import goals
+
+    me = _require_me(conn)
+    return goals.goals_view(conn, me["puuid"], role or None)
+
+
+@app.post("/api/goals", status_code=201)
+def post_goal(payload: GoalIn, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+    from riftlab.api import goals
+
+    try:
+        return {"id": goals.create_goal(conn, payload.stat, payload.direction, payload.target, payload.role)}
+    except goals.GoalError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.put("/api/goals/{goal_id}")
+def put_goal(goal_id: int, payload: GoalIn, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+    from riftlab.api import goals
+
+    try:
+        found = goals.update_goal(conn, goal_id, payload.stat, payload.direction, payload.target, payload.role)
+    except goals.GoalError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not found:
+        raise HTTPException(404, "Objectif introuvable.")
+    return {"id": goal_id}
+
+
+@app.delete("/api/goals/{goal_id}", status_code=204)
+def delete_goal(goal_id: int, conn: sqlite3.Connection = Depends(get_conn)) -> None:
+    from riftlab.api import goals
+
+    if not goals.delete_goal(conn, goal_id):
+        raise HTTPException(404, "Objectif introuvable.")
+
+
 # --- settings -----------------------------------------------------------------------
 
 

@@ -83,3 +83,94 @@ def test_runs_are_saved_and_read_back():
     assert ml.last_run(conn) is None
     result = ml.train_and_save(conn)
     assert ml.last_run(conn) == result
+
+
+# --- Platinum reference model --------------------------------------------------------
+
+
+def add_reference_games(conn, n=120, seed=1):
+    """Two Platinum ADCs (and a mid) whose wins depend mostly on dragons before 15 min.
+    compute_features is replaced by `fake_features`, which serves these rows."""
+    rng = np.random.default_rng(seed)
+    games = {}
+    for puuid, role in (("plat-a", "BOTTOM"), ("plat-b", "BOTTOM"), ("plat-mid", "MIDDLE")):
+        db.upsert_player(conn, puuid, f"{puuid}#EUW", tier="PLATINUM", division="II", ref_role=role)
+        games[puuid] = []
+    for i in range(n):
+        match_id = f"PLAT_{i}"
+        puuid = ("plat-a", "plat-b")[i % 2]
+        dragons = int(rng.integers(0, 3))
+        win = int(dragons - 1 + rng.normal(0, 0.6) > 0)
+        conn.execute("INSERT INTO matches (match_id, queue_id, game_start, duration_s) VALUES (?, 420, ?, 1800)",
+                     (match_id, 1_600_000_000_000 + i * 3_600_000))
+        games[puuid].append({
+            "match_id": match_id, "role": "BOTTOM", "champion": "Caitlyn", "win": win,
+            "cs_at_10": int(rng.integers(50, 90)), "cs_at_15": int(rng.integers(90, 140)),
+            "gold_diff_15": int(rng.normal(0, 800)), "xp_diff_10": int(rng.normal(0, 400)),
+            "deaths_pre15": int(rng.integers(0, 4)), "kills_pre15": int(rng.integers(0, 4)),
+            "kill_diff_15": int(rng.integers(-3, 4)), "wards_pre15": int(rng.integers(3, 10)),
+            "dragons_pre15": dragons,
+        })
+    # The same game seen by both ADCs (they faced each other): mirrored result.
+    shared = dict(games["plat-a"][0])
+    games["plat-b"].insert(0, {**shared, "win": 1 - shared["win"]})
+    # One of my games with plat-a in it: left out of the Platinum model.
+    games["plat-a"].append({**shared, "match_id": "EUW1_0"})
+    conn.commit()
+    return games
+
+
+@pytest.fixture
+def reference_db(monkeypatch):
+    conn = make_db()
+    db.upsert_player(conn, "me", "Me#EUW", is_me=True)
+    conn.execute("INSERT INTO participants (match_id, puuid, participant_id, champion, role, team_id, win, kills, deaths, assists, "
+                 "cs_total, gold, damage_champs, vision_score) VALUES ('EUW1_0', 'me', 1, 'Jinx', 'BOTTOM', 100, 1, "
+                 "0, 0, 0, 0, 0, 0, 0)")
+    games = add_reference_games(conn)
+    calls = []
+
+    def fake_features(conn, puuid, role=None):
+        calls.append((puuid, role))
+        return [g for g in games.get(puuid, []) if role is None or g["role"] == role]
+
+    monkeypatch.setattr(ml, "compute_features", fake_features)
+    return conn, calls
+
+
+def test_reference_games_are_adc_platinum_counted_once(reference_db):
+    conn, calls = reference_db
+    frame = ml.load_reference_games(conn)
+    assert sorted(calls) == [("plat-a", "BOTTOM"), ("plat-b", "BOTTOM")]  # the mid is not used
+    assert len(frame) == 120                                              # shared game once, mine left out
+    assert frame["match_id"].is_unique and "EUW1_0" not in set(frame["match_id"])
+    assert list(frame["game_start"]) == sorted(frame["game_start"])
+
+
+def test_reference_model_finds_its_own_factor(reference_db):
+    conn, _ = reference_db
+    result = ml.train(conn)
+    plat = result["platinum"]
+    assert (plat["role"], plat["n_games"], plat["n_players"]) == ("BOTTOM", 120, 2)
+    assert plat["factors"][0]["feature"] == "dragons_pre15"
+    assert result["factors"][0]["feature"] == "kill_diff_15"  # my model is unchanged
+    cv = plat["validation"]
+    assert cv["tested"] == sum(f["test"] for f in cv["folds"])
+    assert cv["accuracy"] > cv["baseline_accuracy"]
+
+
+def test_no_reference_players_means_no_platinum_model():
+    assert ml.train(make_db())["platinum"] is None
+
+
+def test_two_reference_adcs_in_one_real_game_count_once():
+    from riftlab.ingest import parse_match
+    from tests.conftest import load_fixture
+
+    conn = db.connect(":memory:")
+    db.insert_match(conn, parse_match(load_fixture("ranked_match.json"), load_fixture("ranked_timeline.json")))
+    for puuid in ("puuid-09", "puuid-02"):  # the two bottom laners of the fixture
+        db.upsert_player(conn, puuid, f"{puuid}#TEST", tier="PLATINUM", division="I", ref_role="BOTTOM")
+    frame = ml.load_reference_games(conn)
+    assert len(frame) == 1 and frame["puuid"].iloc[0] == "puuid-02"
+    assert frame["gold_diff_15"].notna().all()

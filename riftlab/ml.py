@@ -5,6 +5,9 @@ The goal is to find things to work on, not to make impressive predictions:
 - the model is always tested on games played AFTER the ones it learnt from;
 - its accuracy is shown next to a naive model that always predicts the most frequent result.
 
+The same model is also trained on the Platinum reference players' games of one role (ADC),
+far more numerous than mine, to show next to my factors what makes a Platinum ADC win.
+
 Each training is saved in `ml_runs` (date, number of games, results as JSON) and read by the API.
 """
 
@@ -27,6 +30,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from riftlab import db, live
+from riftlab.features import compute_features
 
 # Model inputs: all measured before 15:00. `better` tells whether a higher value is good for me.
 FEATURES = {
@@ -63,6 +67,8 @@ ML_ROLES = ("BOTTOM", "MIDDLE")
 BEHIND_MIN = 0.3
 LATE_LOSS = ("Perdue après 15 min", "À 15 min la partie était à niveau : revoir le placement en combat d'équipe "
              "et les décisions autour des objectifs de mi-partie.")
+# Role of the Platinum model (step 5 imported ADC players first).
+REFERENCE_ROLE = "BOTTOM"
 MIN_GAMES = 20          # below this the model is not trained at all
 WARN_GAMES = 100        # below this the screen shows a warning (brief)
 N_CLUSTERS = 3
@@ -85,6 +91,36 @@ def load_games(conn: sqlite3.Connection) -> pd.DataFrame:
         ML_ROLES,
     ).fetchall()
     frame = pd.DataFrame([dict(r) for r in rows], columns=["match_id", "game_start", "role", "champion", "win", *COLUMNS])
+    frame[COLUMNS] = frame[COLUMNS].astype(float)
+    return frame
+
+
+def load_reference_games(conn: sqlite3.Connection, role: str = REFERENCE_ROLE) -> pd.DataFrame:
+    """Platinum reference players' games in `role`, with the same early-game stats as mine, oldest first.
+
+    Computed in memory from frames and events (the features table holds my games only).
+    A game is kept once even if two reference players are in it: with two opposing ADCs the
+    same game would count as a win and as a loss with mirrored differences. My own games are
+    left out so this model learns from other players only.
+    """
+    puuids = [r[0] for r in conn.execute(
+        """SELECT p.puuid FROM players p JOIN reference_roles r USING (puuid)
+           WHERE p.is_me = 0 AND p.tier IS NOT NULL AND r.role = ? ORDER BY p.puuid""",
+        (role,),
+    )]
+    me = db.my_puuid(conn)
+    mine = {r[0] for r in conn.execute("SELECT match_id FROM participants WHERE puuid = ?", (me,))}
+    starts = dict(conn.execute("SELECT match_id, game_start FROM matches").fetchall())
+    rows, seen = [], set(mine)
+    for puuid in puuids:
+        for game in compute_features(conn, puuid, role):
+            if game["match_id"] in seen:
+                continue
+            seen.add(game["match_id"])
+            rows.append({"puuid": puuid, "game_start": starts[game["match_id"]],
+                         **{k: game[k] for k in ("match_id", "role", "champion", "win", *COLUMNS)}})
+    frame = pd.DataFrame(rows, columns=["match_id", "game_start", "puuid", "role", "champion", "win", *COLUMNS])
+    frame = frame.sort_values("game_start", kind="stable").reset_index(drop=True)
     frame[COLUMNS] = frame[COLUMNS].astype(float)
     return frame
 
@@ -159,7 +195,8 @@ def factors(model, frame: pd.DataFrame) -> list[dict]:
 
     imputer, scaler, logistic = model.steps[0][1], model.steps[1][1], model.steps[2][1]
     X = scaler.transform(imputer.transform(frame[COLUMNS]))
-    values = shap.LinearExplainer(logistic, X).shap_values(X)
+    # every game as background (the default subsamples 100 of them)
+    values = shap.LinearExplainer(logistic, shap.maskers.Independent(X, max_samples=len(X))).shap_values(X)
     strength = np.abs(values).mean(axis=0)
     total = strength.sum() or 1.0
     result = []
@@ -243,18 +280,46 @@ class NotEnoughGames(Exception):
     pass
 
 
+def _enough(frame: pd.DataFrame) -> bool:
+    wins = int(frame["win"].sum()) if len(frame) else 0
+    return len(frame) >= MIN_GAMES and 0 < wins < len(frame)
+
+
+def _fit_logistic(frame: pd.DataFrame):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return _logistic().fit(frame[COLUMNS], frame["win"])
+
+
+def train_reference(conn: sqlite3.Connection, role: str = REFERENCE_ROLE) -> dict | None:
+    """Same model, same validation and same factors, on the Platinum players' games of `role`.
+    None when there are too few of them (step 5 not run)."""
+    frame = load_reference_games(conn, role)
+    if not _enough(frame):
+        return None
+    model = _fit_logistic(frame)
+    return {
+        "role": role,
+        "n_games": len(frame),
+        "n_wins": int(frame["win"].sum()),
+        "n_players": int(frame["puuid"].nunique()),
+        "period": {"first": int(frame["game_start"].iloc[0]), "last": int(frame["game_start"].iloc[-1])},
+        "small_sample": len(frame) < WARN_GAMES,
+        "validation": cross_validate(frame),
+        "factors": factors(model, frame),
+    }
+
+
 def train(conn: sqlite3.Connection) -> dict:
     frame = load_games(conn)
     n, wins = len(frame), int(frame["win"].sum()) if len(frame) else 0
-    if n < MIN_GAMES or wins == 0 or wins == n:
+    if not _enough(frame):
         raise NotEnoughGames(
             f"{n} partie(s) avec les stats à 15 min : il en faut au moins {MIN_GAMES}, avec des victoires "
             "et des défaites. Lance python -m riftlab.features si la table features date d'avant l'étape 6."
         )
     cv = cross_validate(frame)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        model = _logistic().fit(frame[COLUMNS], frame["win"])
+    model = _fit_logistic(frame)
     first, last = frame["game_start"].iloc[0], frame["game_start"].iloc[-1]
     return {
         "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -268,6 +333,7 @@ def train(conn: sqlite3.Connection) -> dict:
         "factors": factors(model, frame),
         "simulator": simulator(model, frame),
         "loss_types": loss_types(frame),
+        "platinum": train_reference(conn),
         "live_model": live.train(conn, db.my_puuid(conn)),
     }
 
@@ -306,6 +372,13 @@ def main(argv: list[str] | None = None) -> int:
           f"modèle naïf {cv['baseline_accuracy']:.0%}).")
     for f in result["factors"][:5]:
         print(f"  {f['label']:34} {f['importance']:5.0%}  plus élevé = {'victoire' if f['direction'] == 'win' else 'défaite'}")
+    plat = result["platinum"]
+    if plat:
+        pcv = plat["validation"]
+        print(f"Modèle ADC Platine : {plat['n_games']} parties de {plat['n_players']} joueurs, précision "
+              f"{pcv['accuracy']:.0%} (modèle naïf {pcv['baseline_accuracy']:.0%}).")
+        for f in plat["factors"][:5]:
+            print(f"  {f['label']:34} {f['importance']:5.0%}  plus élevé = {'victoire' if f['direction'] == 'win' else 'défaite'}")
     for t in result["loss_types"]:
         print(f"  Défaites « {t['name']} » : {t['count']} ({t['share']:.0%})")
     return 0

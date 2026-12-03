@@ -42,6 +42,11 @@ export function timeAgo(epochMs: number, now = Date.now()): string {
   return days === 1 ? 'hier' : `il y a ${days} j`
 }
 
+/** Day and month of a game, e.g. « 3 déc. ». */
+export function shortDate(epochMs: number): string {
+  return new Date(epochMs).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
+}
+
 export function timeUntil(epochMs: number, now = Date.now()): string | null {
   const diff = epochMs - now
   if (diff <= 0) return null

@@ -94,6 +94,49 @@ def _selected_games(conn: sqlite3.Connection, puuid: str, period: str, role: str
     return conn.execute(sql, params).fetchall()
 
 
+def _match_row(g: sqlite3.Row) -> dict:
+    """One game of mine as listed on the dashboard and in the history."""
+    return {
+        "match_id": g["match_id"],
+        "champion": g["champion"],
+        "role": ROLE_LABELS.get(g["role"], g["role"]),
+        "win": bool(g["win"]),
+        "kills": g["kills"], "deaths": g["deaths"], "assists": g["assists"],
+        "cs_per_min": round(cs_per_min(g["cs_total"], g["duration_s"]), 2),
+        "gold_diff_15": g["gold_diff_15"],
+        "duration_s": g["duration_s"],
+        "game_start": g["game_start"],
+        "queue_id": g["queue_id"],
+        "queue": QUEUE_LABELS.get(g["queue_id"], f"File {g['queue_id']}"),
+    }
+
+
+def history(
+    conn: sqlite3.Connection, puuid: str,
+    champion: str | None = None, result: str | None = None, queue: int | None = None,
+) -> dict:
+    """All my games, newest first, with the choices the filters can offer."""
+    games = _selected_games(conn, puuid, "all", None)
+    champions = Counter(g["champion"] for g in games)
+    queues = Counter(g["queue_id"] for g in games)
+    if champion:
+        games = [g for g in games if g["champion"] == champion]
+    if result in ("win", "loss"):
+        games = [g for g in games if bool(g["win"]) == (result == "win")]
+    if queue is not None:
+        games = [g for g in games if g["queue_id"] == queue]
+    wins = sum(g["win"] for g in games)
+    return {
+        "games": len(games),
+        "wins": wins,
+        "losses": len(games) - wins,
+        "matches": [_match_row(g) for g in games],
+        "champions": [{"value": c, "games": n} for c, n in sorted(champions.items())],
+        "queues": [{"value": q, "label": QUEUE_LABELS.get(q, f"File {q}"), "games": n}
+                   for q, n in sorted(queues.items())],
+    }
+
+
 def _mean(values: list[float | int | None]) -> float | None:
     present = [v for v in values if v is not None]
     return sum(present) / len(present) if present else None
@@ -108,20 +151,7 @@ def dashboard(conn: sqlite3.Connection, puuid: str, period: str = "20", role: st
          "cs_per_min": round(cs_per_min(g["cs_total"], g["duration_s"]), 2)}
         for g in reversed(games[:20])
     ]
-    recent = [
-        {
-            "match_id": g["match_id"],
-            "champion": g["champion"],
-            "role": ROLE_LABELS.get(g["role"], g["role"]),
-            "win": bool(g["win"]),
-            "kills": g["kills"], "deaths": g["deaths"], "assists": g["assists"],
-            "cs_per_min": round(cs_per_min(g["cs_total"], g["duration_s"]), 2),
-            "gold_diff_15": g["gold_diff_15"],
-            "duration_s": g["duration_s"],
-            "game_start": g["game_start"],
-        }
-        for g in games[:5]
-    ]
+    recent = [_match_row(g) for g in games[:5]]
     return {
         "games": len(games),
         "kpis": {

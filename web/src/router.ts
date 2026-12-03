@@ -5,6 +5,7 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'dashboard', component: DashboardView },
+    { path: '/parties', name: 'history', component: () => import('./views/HistoryView.vue') },
     { path: '/parties/:id', name: 'match', component: () => import('./views/MatchView.vue'), props: true },
     { path: '/analyses', name: 'ml', component: () => import('./views/MlView.vue') },
     { path: '/cle-api', name: 'settings', component: () => import('./views/SettingsView.vue') },

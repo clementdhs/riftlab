@@ -6,6 +6,10 @@ import GoldChart from '@/components/GoldChart.vue'
 import WinChart from '@/components/WinChart.vue'
 import { champion, clock, minutes, num, percent, thousands, timeAgo } from '@/format'
 
+// Back to the history with the filters it had, when we came from there.
+const previous = window.history.state?.back
+const backTo = typeof previous === 'string' && /^\/parties(\?|$)/.test(previous) ? previous : '/parties'
+
 const props = defineProps<{ id: string }>()
 
 const match = useQuery({
@@ -45,7 +49,7 @@ const verdictClass = { good: 'text-accent', bad: 'text-loss', neutral: 'text-tex
   <template v-else-if="match.data.value">
     <section class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <RouterLink to="/" class="inline-block py-1.5 text-[13px]">← Retour aux parties</RouterLink>
+        <RouterLink :to="backTo" class="inline-block py-1.5 text-[13px]">← Retour aux parties</RouterLink>
         <h1 class="m-0 mt-1 font-display text-[34px] font-bold tracking-tight">
           {{ champion(match.data.value.champion) }} ·
           <span :class="match.data.value.is_remake ? 'text-muted' : match.data.value.win ? 'text-win' : 'text-loss'">

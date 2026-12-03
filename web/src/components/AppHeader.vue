@@ -6,7 +6,7 @@ import SyncButton from './SyncButton.vue'
 const route = useRoute()
 const links = [
   { to: '/', label: 'Tableau de bord', active: (name: unknown) => name === 'dashboard' },
-  { to: '/', label: 'Parties', active: (name: unknown) => name === 'match' },
+  { to: '/parties', label: 'Parties', active: (name: unknown) => name === 'history' || name === 'match' },
   { to: '/cle-api', label: 'Clé API', active: (name: unknown) => name === 'settings' },
   { to: '/analyses', label: 'Analyses ML', active: (name: unknown) => name === 'ml' },
 ]

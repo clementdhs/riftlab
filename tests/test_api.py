@@ -328,3 +328,53 @@ def test_ml_returns_the_last_run(client, db_path):
 def test_win_curve_is_empty_before_training(client):
     assert client.get(f"/api/matches/{MATCH_ID}/win-curve").json() == {"curve": [], "model": None}
     assert client.get("/api/matches/EUW1_0/win-curve").status_code == 404
+
+
+# --- history and champions ----------------------------------------------------------
+
+
+def _copy_match(db_path, new_id, *, queue=420, win=True, champion=None, opponent=None, start_shift=1):
+    """Duplicate the fixture game under another id, with my result, queue or champions changed."""
+    conn = db.connect(db_path)
+    me = conn.execute("SELECT * FROM participants WHERE match_id = ? AND puuid = ?", (MATCH_ID, ME)).fetchone()
+    conn.execute(
+        """INSERT INTO matches (match_id, queue_id, game_start, duration_s, patch, is_remake)
+           SELECT ?, ?, game_start + ?, duration_s, patch, is_remake FROM matches WHERE match_id = ?""",
+        (new_id, queue, start_shift * 3_600_000, MATCH_ID),
+    )
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(participants)")]
+    conn.execute(
+        f"INSERT INTO participants ({', '.join(cols)}) SELECT {', '.join('?' if c == 'match_id' else c for c in cols)} "
+        "FROM participants WHERE match_id = ?",
+        (new_id, MATCH_ID),
+    )
+    my_team = me["team_id"]
+    conn.execute("UPDATE participants SET win = (team_id = ?) = ? WHERE match_id = ?", (my_team, int(win), new_id))
+    if champion:
+        conn.execute("UPDATE participants SET champion = ? WHERE match_id = ? AND puuid = ?", (champion, new_id, ME))
+    if opponent:
+        conn.execute("UPDATE participants SET champion = ? WHERE match_id = ? AND puuid = ?",
+                     (opponent, new_id, me["opponent_puuid"]))
+    conn.commit()
+    rebuild_features(conn, ME)
+    conn.close()
+
+
+def test_history_lists_all_games_with_filters(client, db_path):
+    _copy_match(db_path, "EUW1_2", queue=440, win=False, champion="Jinx")
+    h = client.get("/api/matches").json()
+    assert (h["games"], h["wins"], h["losses"]) == (2, 1, 1)
+    assert [m["match_id"] for m in h["matches"]] == ["EUW1_2", MATCH_ID]  # newest first
+    assert h["matches"][0]["queue"] == "Classée flex"
+    assert {c["value"] for c in h["champions"]} == {"Jinx", h["matches"][1]["champion"]}
+    assert [q["value"] for q in h["queues"]] == [420, 440]
+
+    assert client.get("/api/matches", params={"queue": 440}).json()["games"] == 1
+    assert client.get("/api/matches", params={"result": "win"}).json()["matches"][0]["match_id"] == MATCH_ID
+    assert client.get("/api/matches", params={"champion": "Jinx", "result": "win"}).json()["games"] == 0
+    # The filter choices stay complete whatever the filter.
+    assert len(client.get("/api/matches", params={"queue": 440}).json()["queues"]) == 2
+
+
+def test_history_rejects_unknown_result(client):
+    assert client.get("/api/matches", params={"result": "draw"}).status_code == 422

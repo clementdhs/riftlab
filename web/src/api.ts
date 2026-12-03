@@ -24,6 +24,25 @@ export interface RecentMatch {
   gold_diff_15: number | null
   duration_s: number
   game_start: number
+  queue_id: number
+  queue: string
+}
+
+export type MatchResult = 'win' | 'loss'
+
+export interface HistoryFilters {
+  champion: string | null
+  result: MatchResult | null
+  queue: number | null
+}
+
+export interface History {
+  games: number
+  wins: number
+  losses: number
+  matches: RecentMatch[]
+  champions: { value: string; games: number }[]
+  queues: { value: number; label: string; games: number }[]
 }
 
 export interface BenchmarkStat {
@@ -225,6 +244,13 @@ export const api = {
   me: () => request<Me>('/me'),
   dashboard: (period: Period, role: string | null) =>
     request<Dashboard>(`/dashboard?period=${period}${role ? `&role=${encodeURIComponent(role)}` : ''}`),
+  history: (f: HistoryFilters) => {
+    const q = new URLSearchParams()
+    if (f.champion) q.set('champion', f.champion)
+    if (f.result) q.set('result', f.result)
+    if (f.queue !== null) q.set('queue', String(f.queue))
+    return request<History>(`/matches?${q}`)
+  },
   match: (id: string) => request<MatchDetail>(`/matches/${encodeURIComponent(id)}`),
   settings: () => request<Settings>('/settings'),
   saveSettings: (body: SettingsIn) => request<Settings>('/settings', { method: 'PUT', body: JSON.stringify(body) }),

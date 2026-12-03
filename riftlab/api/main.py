@@ -77,6 +77,17 @@ def get_dashboard(
     return queries.dashboard(conn, me["puuid"], period, role or None)
 
 
+@app.get("/api/matches")
+def get_matches(
+    champion: str | None = None,
+    result: Literal["win", "loss"] | None = None,
+    queue: int | None = None,
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> dict:
+    me = _require_me(conn)
+    return queries.history(conn, me["puuid"], champion or None, result, queue)
+
+
 @app.get("/api/matches/{match_id}")
 def get_match(match_id: str, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
     me = _require_me(conn)

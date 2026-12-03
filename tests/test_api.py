@@ -323,3 +323,8 @@ def test_ml_returns_the_last_run(client, db_path):
     trained = client.post("/api/ml/train").json()["run"]
     assert client.get("/api/ml").json()["run"] == trained
     assert trained["n_games"] == 60
+
+
+def test_win_curve_is_empty_before_training(client):
+    assert client.get(f"/api/matches/{MATCH_ID}/win-curve").json() == {"curve": [], "model": None}
+    assert client.get("/api/matches/EUW1_0/win-curve").status_code == 404

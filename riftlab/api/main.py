@@ -86,6 +86,24 @@ def get_match(match_id: str, conn: sqlite3.Connection = Depends(get_conn)) -> di
     return detail
 
 
+@app.get("/api/matches/{match_id}/win-curve")
+def get_win_curve(match_id: str, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+    """My team's win probability minute by minute; empty until the model has been trained."""
+    from riftlab import live, ml
+
+    me = _require_me(conn)
+    team = conn.execute("SELECT team_id FROM participants WHERE match_id = ? AND puuid = ?",
+                        (match_id, me["puuid"])).fetchone()
+    if team is None:
+        raise HTTPException(404, "Partie introuvable.")
+    run = ml.last_run(conn)
+    model = run.get("live_model") if run else None
+    if not model:
+        return {"curve": [], "model": None}
+    info = {k: model[k] for k in ("train_games", "test_games", "test", "my_games")}
+    return {"curve": live.win_curve(conn, model, match_id, team[0]), "model": info}
+
+
 # --- settings -----------------------------------------------------------------------
 
 

@@ -26,7 +26,7 @@ from sklearn.model_selection import TimeSeriesSplit
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from riftlab import db
+from riftlab import db, live
 
 # Model inputs: all measured before 15:00. `better` tells whether a higher value is good for me.
 FEATURES = {
@@ -268,6 +268,7 @@ def train(conn: sqlite3.Connection) -> dict:
         "factors": factors(model, frame),
         "simulator": simulator(model, frame),
         "loss_types": loss_types(frame),
+        "live_model": live.train(conn, db.my_puuid(conn)),
     }
 
 

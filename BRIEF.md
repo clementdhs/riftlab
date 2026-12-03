@@ -21,8 +21,8 @@ Python de bout en bout pour garder un seul langage entre la collecte, les stats 
 | Stockage | SQLite (`sqlite3` ou SQLModel) | Local, sans serveur, suffisant pour quelques milliers de parties |
 | Analyse | pandas | Calcul des stats à partir des tables |
 | ML | scikit-learn, LightGBM, SHAP | Modèles simples et interprétables |
-| Interface v1 | Streamlit | Tableau de bord rapide à construire (question ouverte : Streamlit d'abord, ou directement un front web fidèle au style A ?) |
-| Interface v2 (plus tard) | FastAPI + front web | Pour coller exactement aux maquettes |
+| API | FastAPI | Sert la base SQLite et, à l'étape 6, les modèles ML |
+| Interface | Vue 3 + TypeScript (Vite), Vue Router, Tailwind CSS, ECharts (`vue-echarts`), TanStack Query (`@tanstack/vue-query`) | Front web fidèle aux maquettes dès l'étape 4 (décidé le 2026-12-03, Streamlit abandonné) |
 | Config | `python-dotenv`, fichier `.env` | La clé API n'est jamais dans le code |
 | Tests | pytest | Tests sur des réponses API enregistrées |
 
@@ -110,8 +110,8 @@ Six étapes dans l'ordre. On ne passe à la suivante que lorsque le critère de 
    - Fini quand : relancer l'import ne refait aucun appel pour les parties déjà présentes, et le nombre de parties en base correspond à celui de l'API.
 3. **Calcul des stats** : `features.py` remplit la table `features`, avec des tests sur 2 ou 3 parties enregistrées dont je vérifie les chiffres à la main.
    - Fini quand : mes CS/min et mon KDA correspondent à ce qu'affiche OP.GG pour les mêmes parties.
-4. **Tableau de bord v1 (Streamlit)** : écrans Tableau de bord, Détail d'une partie et Clé API (voir la section suivante).
-   - Fini quand : `streamlit run app/dashboard.py` affiche mes vraies données et un clic sur une partie ouvre son détail.
+4. **Tableau de bord (FastAPI + Vue)** : écrans Tableau de bord, Détail d'une partie et Clé API (voir la section suivante).
+   - Fini quand : l'API et le front lancés, la page affiche mes vraies données et un clic sur une partie ouvre son détail.
 5. **Comparaison avec un rang supérieur** : import de 20 à 30 joueurs Platine mid et de leurs 20 dernières parties, puis comparaison minute par minute (CS, or, niveau).
    - Fini quand : le tableau de bord affiche « moi vs moyenne Platine » à 10 et 15 min.
 6. **Machine learning** : modèle de victoire, explications SHAP, regroupement des défaites, simulateur « et si… » (voir la section ML).

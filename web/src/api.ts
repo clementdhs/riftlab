@@ -230,6 +230,28 @@ export interface WinCurve {
   } | null
 }
 
+export interface CostlyDeath {
+  match_id: string
+  game_start: number
+  champion: string
+  role: string | null
+  time_ms: number
+  minute_before: number
+  minute_after: number
+  zone: string
+  p_before: number
+  p_after: number
+  cost: number
+  deaths: number
+}
+
+export interface CostlyDeaths {
+  deaths: CostlyDeath[]
+  counted: number
+  avg_cost: number | null
+  model: boolean
+}
+
 export interface MlState {
   run: MlRun | null
   min_games: number
@@ -283,6 +305,7 @@ export const api = {
   testConnection: () => request<{ ok: boolean; message: string }>('/settings/test', { method: 'POST' }),
   startSync: () => request<SyncState>('/sync', { method: 'POST' }),
   winCurve: (id: string) => request<WinCurve>(`/matches/${encodeURIComponent(id)}/win-curve`),
+  costlyDeaths: () => request<CostlyDeaths>('/deaths/costly?limit=10'),
   ml: () => request<MlState>('/ml'),
   trainMl: () => request<MlState>('/ml/train', { method: 'POST' }),
   syncStatus: () => request<SyncState>('/sync/status'),

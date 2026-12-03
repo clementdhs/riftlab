@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import VChart from 'vue-echarts'
 import type { MatchDetail, WinPoint } from '@/api'
 import { axisLabel, colors, tooltip } from '@/charts'
-import { num, percent } from '@/format'
+import { num, percent, signed } from '@/format'
 
 const props = defineProps<{ curve: WinPoint[]; deaths: MatchDetail['my_deaths'] }>()
 
@@ -15,6 +15,13 @@ function pAt(minute: number): number {
   return before.p + (after.p - before.p) * (minute - Math.floor(minute))
 }
 
+/** Change of the curve over the death's minute (7:23 → from 7:00 to 8:00), as on the Analyses screen. */
+function deathCost(minute: number): string {
+  const after = props.curve.find((p) => p.minute === Math.ceil(minute))
+  const before = props.curve.find((p) => p.minute === Math.ceil(minute) - 1)
+  return after && before ? ` · ${signed((after.p - before.p) * 100)} pts sur la minute` : ''
+}
+
 const option = computed(() => ({
   grid: { left: 52, right: 16, top: 12, bottom: 28 },
   tooltip: {
@@ -22,7 +29,7 @@ const option = computed(() => ({
     trigger: 'item',
     formatter: (p: { seriesIndex: number; value: [number, number] }) =>
       p.seriesIndex === 1
-        ? `Mort à ${Math.floor(p.value[0])}:${String(Math.round((p.value[0] % 1) * 60)).padStart(2, '0')} · ${percent(p.value[1])}`
+        ? `Mort à ${Math.floor(p.value[0])}:${String(Math.round((p.value[0] % 1) * 60)).padStart(2, '0')} · ${percent(p.value[1])}${deathCost(p.value[0])}`
         : `${p.value[0]} min : ${percent(p.value[1])} de chances de gagner`,
   },
   xAxis: {

@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { ApiError, api, type MlRun } from '@/api'
+import CostlyDeaths from '@/components/CostlyDeaths.vue'
 import FactorBars from '@/components/FactorBars.vue'
 import { num, percent } from '@/format'
 
@@ -11,7 +12,10 @@ const queryClient = useQueryClient()
 const ml = useQuery({ queryKey: ['ml'], queryFn: api.ml })
 const train = useMutation({
   mutationFn: api.trainMl,
-  onSuccess: (data) => queryClient.setQueryData(['ml'], data),
+  onSuccess: (data) => {
+    queryClient.setQueryData(['ml'], data)
+    queryClient.invalidateQueries({ queryKey: ['costly-deaths'] })
+  },
 })
 
 const run = computed<MlRun | null>(() => ml.data.value?.run ?? null)
@@ -200,6 +204,8 @@ function profileValue(feature: string, value: number): string {
           Parties {{ roles }}, stats mesurées avant 15 min uniquement · entraîné le {{ trainedAt }}.
         </p>
       </section>
+
+      <CostlyDeaths />
 
       <section class="flex flex-col gap-3.5">
         <div>

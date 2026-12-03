@@ -160,3 +160,74 @@ def win_curve(conn: sqlite3.Connection, model: dict, match_id: str, team_id: int
     return [{"minute": 0, "p": 0.5}] + [
         {"minute": int(m), "p": round(float(p), 4)} for m, p in zip(rows["minute"], proba, strict=True)
     ]
+
+
+def death_minutes(timestamp_ms: int) -> tuple[int, int]:
+    """Frames just before and just after a death.
+
+    The frame of minute m is the state of the game at m:00, and the model counts an event in
+    the first frame that follows it: a death at 7:23 shows up at minute 8. So "before" is the
+    frame of 7:00 and "after" the frame of 8:00. Anything else that happens in that minute
+    (another kill, a dragon) is counted in the gap too.
+    """
+    after = (timestamp_ms + 59_999) // 60_000
+    return after - 1, after
+
+
+def death_costs(conn: sqlite3.Connection, model: dict, puuid: str) -> list[dict]:
+    """Each of my deaths with my team's chance of winning just before and just after it.
+
+    Deaths within the same minute of a game share one before/after, so they make one row
+    (`deaths` = 2 or more) instead of counting the same drop twice. A death in the last
+    minute of a game has no frame after it and is left out.
+    """
+    deaths = pd.read_sql_query(
+        """
+        SELECT e.match_id, e.timestamp_ms, e.x, e.y, p.team_id, p.champion, p.role, m.game_start
+        FROM events e
+        JOIN participants p ON p.match_id = e.match_id AND p.puuid = e.victim_puuid
+        JOIN matches m ON m.match_id = e.match_id
+        WHERE e.type = 'CHAMPION_KILL' AND e.victim_puuid = ? AND m.is_remake = 0
+        ORDER BY e.match_id, e.timestamp_ms
+        """,
+        conn,
+        params=[puuid],
+    )
+    if deaths.empty:
+        return []
+
+    rows = team_minutes(conn, deaths["match_id"].unique().tolist())
+    p_100 = dict(zip(zip(rows["match_id"], rows["minute"]), predict(model, design(rows)), strict=True))
+
+    def p_mine(match_id: str, minute: int, team_id: int) -> float | None:
+        p = 0.5 if minute == 0 else p_100.get((match_id, minute))  # minute 0: nothing has happened yet
+        if p is None:
+            return None
+        return float(p) if team_id == 100 else 1 - float(p)
+
+    out: dict[tuple[str, int], dict] = {}
+    for d in deaths.itertuples(index=False):
+        before, after = death_minutes(int(d.timestamp_ms))
+        key = (d.match_id, after)
+        if key in out:
+            out[key]["deaths"] += 1
+            continue
+        p_before, p_after = p_mine(d.match_id, before, d.team_id), p_mine(d.match_id, after, d.team_id)
+        if p_before is None or p_after is None:
+            continue
+        out[key] = {
+            "match_id": d.match_id,
+            "game_start": int(d.game_start),
+            "champion": d.champion,
+            "role": d.role,
+            "time_ms": int(d.timestamp_ms),
+            "minute_before": before,
+            "minute_after": after,
+            "x": None if pd.isna(d.x) else int(d.x),
+            "y": None if pd.isna(d.y) else int(d.y),
+            "p_before": round(p_before, 4),
+            "p_after": round(p_after, 4),
+            "cost": round(p_after - p_before, 4),
+            "deaths": 1,
+        }
+    return list(out.values())

@@ -16,7 +16,8 @@ Lis BRIEF.md avant toute tâche.
 - Étape 2 (import des parties) : validée le 2026-12-03. Import : `python -m riftlab.ingest` (`--queue 440` flex, `--rebuild` depuis data/raw). L'API ne renvoie que 40 parties solo/duo pour ce compte.
 - Étape 3 (calcul des stats) : validée le 2026-12-03 (KDA et CS/min identiques à OP.GG). Tous les rôles sont gardés ; `features.role` permet de filtrer. `python -m riftlab.features --show N`.
 - Étape 4 (interface FastAPI + Vue) : validée le 2026-12-03. `python -m riftlab.serve`. Les maquettes se lisent avec les outils artifacts (canevas `AyBPX5VnRX5GoFYrpKF6ek`, fichiers `project/*.dc.html`).
-- Prochaine : étape 5 (comparaison avec un rang supérieur). Proposer le plan et attendre l'accord avant de coder.
+- Étape 5 (comparaison Platine) : codée le 2026-12-03, en attente de validation. `python -m riftlab.compare` (≈ 15-20 min) importe ~25 mids Platine I-IV (≥ 5 parties mid sur 20) ; joueur de référence = `players.is_me = 0` et `tier` renseigné. Carte « Moi vs moyenne Platine » (CS, or, niveau à 10 et 15 min, mes parties mid solo/duo).
+- Prochaine : étape 6 (machine learning) après validation de l'étape 5. Proposer le plan et attendre l'accord avant de coder.
 
 ## Front (web/)
 

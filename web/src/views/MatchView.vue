@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed } from 'vue'
 import { api, type VersusRow } from '@/api'
 import GoldChart from '@/components/GoldChart.vue'
-import { champion, clock, minutes, num, thousands, timeAgo } from '@/format'
+import WinChart from '@/components/WinChart.vue'
+import { champion, clock, minutes, num, percent, thousands, timeAgo } from '@/format'
 
 const props = defineProps<{ id: string }>()
 
@@ -11,6 +12,12 @@ const match = useQuery({
   queryKey: computed(() => ['match', props.id]),
   queryFn: () => api.match(props.id),
 })
+
+const win = useQuery({
+  queryKey: computed(() => ['win-curve', props.id]),
+  queryFn: () => api.winCurve(props.id),
+})
+const at15 = computed(() => win.data.value?.model?.test.find((t) => t.minute === 15))
 
 const chips = computed(() => {
   const s = match.data.value?.stats
@@ -62,9 +69,28 @@ const verdictClass = { good: 'text-accent', bad: 'text-loss', neutral: 'text-tex
     <section class="card p-5">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 class="card-title">Écart d'or entre les équipes</h2>
-        <span class="text-xs text-muted">Points orange : tes morts · la probabilité de victoire arrive à l'étape 6</span>
+        <span class="text-xs text-muted">Points orange : tes morts</span>
       </div>
       <GoldChart :curve="match.data.value.gold_curve" :deaths="match.data.value.my_deaths" />
+    </section>
+
+    <section class="card p-5">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="card-title">Probabilité de victoire de ton équipe</h2>
+        <span class="text-xs text-muted">Points orange : tes morts · pointillés : 50 %</span>
+      </div>
+      <template v-if="win.data.value?.model && win.data.value.curve.length">
+        <WinChart :curve="win.data.value.curve" :deaths="match.data.value.my_deaths" />
+        <p class="m-0 mt-2 text-xs leading-normal text-muted">
+          Estimée chaque minute à partir des écarts d'or, d'XP, de kills et d'objectifs, par un modèle appris sur
+          {{ win.data.value.model.train_games }} parties de joueurs Platine (jamais sur les tiennes)<template v-if="at15">.
+          À 15 min, il devine le vainqueur dans {{ percent(at15.accuracy) }} des parties récentes qu'il n'a pas
+          vues</template>. Une chute après une mort montre ce qu'elle a coûté, pas qu'elle était la seule cause.
+        </p>
+      </template>
+      <p v-else-if="win.isSuccess.value" class="m-0 mt-3 rounded-lg border border-dashed border-line p-4 text-[13px] text-muted">
+        Modèle pas encore entraîné : clique sur « Réentraîner » dans <RouterLink to="/analyses">Analyses ML</RouterLink>.
+      </p>
     </section>
 
     <section class="flex flex-wrap items-start gap-4">

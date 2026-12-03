@@ -172,6 +172,21 @@ export interface MlRun {
   loss_types: LossType[]
 }
 
+export interface WinPoint {
+  minute: number
+  p: number
+}
+
+export interface WinCurve {
+  curve: WinPoint[]
+  model: {
+    train_games: number
+    test_games: number
+    test: { minute: number; games: number; accuracy: number }[]
+    my_games: { minute: number; games: number; accuracy: number }[]
+  } | null
+}
+
 export interface MlState {
   run: MlRun | null
   min_games: number
@@ -215,6 +230,7 @@ export const api = {
   saveSettings: (body: SettingsIn) => request<Settings>('/settings', { method: 'PUT', body: JSON.stringify(body) }),
   testConnection: () => request<{ ok: boolean; message: string }>('/settings/test', { method: 'POST' }),
   startSync: () => request<SyncState>('/sync', { method: 'POST' }),
+  winCurve: (id: string) => request<WinCurve>(`/matches/${encodeURIComponent(id)}/win-curve`),
   ml: () => request<MlState>('/ml'),
   trainMl: () => request<MlState>('/ml/train', { method: 'POST' }),
   syncStatus: () => request<SyncState>('/sync/status'),

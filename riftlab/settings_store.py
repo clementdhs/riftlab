@@ -33,7 +33,7 @@ SEASON_MAX_MATCHES = 1000
 SEASON_START = datetime(2026, 1, 8, tzinfo=UTC)
 DEV_KEY_LIFETIME = timedelta(hours=24)
 
-DEFAULT_PREFS = {"queues": [QUEUE_RANKED_SOLO], "history": "200"}
+DEFAULT_PREFS = {"queues": [QUEUE_RANKED_SOLO, QUEUE_RANKED_FLEX], "history": "200"}
 
 
 def key_hint(key: str | None) -> str | None:

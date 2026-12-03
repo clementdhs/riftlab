@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import { ApiError, api, type Period } from '@/api'
+import BenchmarkCard from '@/components/BenchmarkCard.vue'
 import CsChart from '@/components/CsChart.vue'
 import DeathGrid from '@/components/DeathGrid.vue'
 import KpiCard from '@/components/KpiCard.vue'
@@ -108,6 +109,8 @@ const hotspot = computed(() => {
             <CsChart v-if="dashboard.data.value.cs_curve.length" :points="dashboard.data.value.cs_curve" :target="CS_TARGET" />
             <p v-else class="text-muted">Aucune partie pour ce filtre.</p>
           </div>
+
+          <BenchmarkCard :benchmark="dashboard.data.value.benchmark" />
 
           <div class="card px-5 pb-3 pt-2">
             <h2 class="card-title mb-2 mt-3">Dernières parties</h2>

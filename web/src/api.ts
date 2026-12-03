@@ -25,6 +25,26 @@ export interface RecentMatch {
   game_start: number
 }
 
+export interface BenchmarkStat {
+  me: number | null
+  ref: number | null
+  diff: number | null
+}
+
+export interface Benchmark {
+  tier: string
+  role: string
+  ref_players: number
+  minutes: {
+    minute: number
+    my_games: number
+    ref_games: number
+    cs: BenchmarkStat
+    gold: BenchmarkStat
+    level: BenchmarkStat
+  }[]
+}
+
 export interface Dashboard {
   games: number
   kpis: {
@@ -42,6 +62,7 @@ export interface Dashboard {
     total: number
     hotspot: { zone: string; count: number; from_min: number; to_min: number } | null
   }
+  benchmark: Benchmark
 }
 
 export interface VersusRow {

@@ -121,6 +121,22 @@ def get_win_curve(match_id: str, conn: sqlite3.Connection = Depends(get_conn)) -
     return {"curve": live.win_curve(conn, model, match_id, team[0]), "model": info}
 
 
+@app.get("/api/deaths/costly")
+def get_costly_deaths(
+    role: str | None = None, limit: int = 10, conn: sqlite3.Connection = Depends(get_conn)
+) -> dict:
+    """My deaths that cost my team the most win probability; empty until the model has been trained."""
+    from riftlab import live, ml
+
+    me = _require_me(conn)
+    run = ml.last_run(conn)
+    model = run.get("live_model") if run else None
+    if not model:
+        return {"deaths": [], "counted": 0, "avg_cost": None, "model": False}
+    costs = live.death_costs(conn, model, me["puuid"])
+    return {**queries.costly_deaths(costs, role or None, max(1, min(limit, 50))), "model": True}
+
+
 # --- settings -----------------------------------------------------------------------
 
 

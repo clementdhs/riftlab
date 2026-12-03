@@ -458,3 +458,17 @@ def match_detail(conn: sqlite3.Connection, puuid: str, match_id: str) -> dict | 
         "moments": moments,
         "versus": versus,
     }
+
+
+def costly_deaths(costs: list[dict], role: str | None = None, limit: int = 10) -> dict:
+    """My deaths that cost the most win probability (from live.death_costs), worst first."""
+    if role:
+        costs = [c for c in costs if c["role"] == role]
+    worst = sorted(costs, key=lambda c: (c["cost"], -c["game_start"]))[:limit]
+    return {
+        "deaths": [
+            {**c, "zone": map_zone(c["x"], c["y"]), "role": ROLE_LABELS.get(c["role"], c["role"])} for c in worst
+        ],
+        "counted": sum(c["deaths"] for c in costs),
+        "avg_cost": round(sum(c["cost"] for c in costs) / len(costs), 4) if costs else None,
+    }

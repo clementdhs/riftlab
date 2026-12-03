@@ -403,3 +403,39 @@ def test_champions_stats_and_matchups(client, db_path):
     assert c["unranked_matchups"] == 1  # Teemo, seen once
 
     assert client.get("/api/champions", params={"role": "MIDDLE"}).json()["champions"] == []
+
+
+# --- costly deaths --------------------------------------------------------------------
+
+
+def test_costly_deaths_empty_before_training(client):
+    body = client.get("/api/deaths/costly").json()
+    assert body == {"deaths": [], "counted": 0, "avg_cost": None, "model": False}
+
+
+def test_costly_deaths_worst_first_with_zone_and_match(client, db_path, monkeypatch):
+    from riftlab import live, ml
+
+    # Hand-made model: only the kill gap counts, 0.3 per kill.
+    weights = [0.3 if c == "kills" else 0.0 for c in live.COLUMNS]
+    model = {"columns": live.COLUMNS, "scale": [1.0] * len(live.COLUMNS), "coef": weights}
+    monkeypatch.setattr(ml, "last_run", lambda conn: {"live_model": model})
+
+    conn = db.connect(db_path)
+    my_deaths = conn.execute("SELECT COUNT(*) FROM events WHERE type = 'CHAMPION_KILL' AND victim_puuid = ?",
+                             (ME,)).fetchone()[0]
+    conn.close()
+
+    body = client.get("/api/deaths/costly?limit=3").json()
+    assert body["model"] is True
+    assert 0 < len(body["deaths"]) <= 3
+    assert 0 < body["counted"] <= my_deaths
+    costs = [d["cost"] for d in body["deaths"]]
+    assert costs == sorted(costs)
+    first = body["deaths"][0]
+    assert first["match_id"] == MATCH_ID
+    assert first["cost"] == pytest.approx(first["p_after"] - first["p_before"], abs=2e-4)
+    assert first["minute_after"] == first["minute_before"] + 1
+    assert isinstance(first["zone"], str) and first["zone"]
+
+    assert client.get("/api/deaths/costly?role=JUNGLE").json()["deaths"] == []

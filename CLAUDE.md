@@ -34,3 +34,4 @@ Lis BRIEF.md avant toute tâche.
 - `npm run build` dans web/ avant `python -m riftlab.serve` ; en dev, `npm run dev` + uvicorn.
 - ECharts : mettre la hauteur sur un conteneur, pas sur `VChart` (son CSS impose height: 100 %).
 - Nombres au format français via `src/format.ts` (virgule, vrai signe moins).
+- Tests (issue #11) : Vitest + `@vue/test-utils` ; `// @vitest-environment happy-dom` en tête des tests de composants. `src/testing.ts` : `queryPlugin()` (vue-query neuf) et `stubFetch(path => corps | statut)` (le vrai `api.ts` tourne, on vérifie l'URL). Composants à graphique ou à requête propre en `stubs`. Couverts : `FactorBars`, simulateur de `MlView`, filtres de `HistoryView` (routeur en mémoire).

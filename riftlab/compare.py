@@ -20,6 +20,7 @@ from pathlib import Path
 
 from riftlab import db
 from riftlab.config import ConfigError, load_settings
+from riftlab.import_lock import ImportBusy, import_lock
 from riftlab.ingest import RAW_DIR, _riot_id, load_or_fetch, parse_match
 from riftlab.riot_client import (
     QUEUE_RANKED_SOLO,
@@ -167,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         settings = load_settings()
         print("Durée estimée : 40 minutes environ, moins si on relance (limite de 100 requêtes toutes les 2 minutes).")
-        with RiotClient(settings.api_key, settings.platform, settings.region) as client:
+        with import_lock("riftlab.compare"), RiotClient(settings.api_key, settings.platform, settings.region) as client:
             summary = run_comparison(client, conn, players=args.players, games=args.games, role=args.role)
         print()
         print(f"Joueurs gardés       : {len(summary.kept)}")
@@ -178,6 +179,9 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"Configuration : {exc}", file=sys.stderr)
         return 2
+    except ImportBusy as exc:
+        print(exc, file=sys.stderr)
+        return 1
     except RiotAuthError as exc:
         print(f"Clé API : {exc}\nLes joueurs déjà importés sont conservés ; relance après avoir changé la clé.",
               file=sys.stderr)

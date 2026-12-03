@@ -28,3 +28,9 @@ class FakeTime:
 @pytest.fixture
 def fake_time() -> FakeTime:
     return FakeTime()
+
+
+@pytest.fixture(autouse=True)
+def isolated_import_lock(tmp_path, monkeypatch):
+    """Never touch data/import.lock: a running server or import must not break the tests."""
+    monkeypatch.setattr("riftlab.import_lock.LOCK_FILE", tmp_path / "import.lock")

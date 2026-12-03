@@ -153,6 +153,16 @@ def get_costly_deaths(
     return {**queries.costly_deaths(costs, role or None, max(1, min(limit, 50))), "model": True}
 
 
+@app.get("/api/week")
+def get_week(conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+    """This week against last week (issue #5)."""
+    from riftlab import ml
+    from riftlab.api import weekly
+
+    me = _require_me(conn)
+    return weekly.weekly(conn, me["puuid"], ml.last_run(conn))
+
+
 # --- goals (issue #4) ----------------------------------------------------------------
 
 

@@ -498,3 +498,11 @@ def test_champion_benchmark_route_flags_small_samples(client, db_path):
     # Flex games are left out, as in the role comparison.
     copy_with_frames("EUW1_300000000", queue=440, start_shift=9)
     assert client.get("/api/champions/benchmark?role=TOP").json()["champions"][0]["my_games"] == 5
+
+
+def test_week_report(client):
+    d = client.get("/api/week").json()
+    assert [w["label"] for w in d["weeks"]] == ["Cette semaine", "Semaine dernière"]
+    assert d["weeks"][0]["end"] == d["weeks"][1]["start"] + 2 * (d["weeks"][1]["end"] - d["weeks"][1]["start"])
+    assert {s["key"] for s in d["stats"]} == {"cs_per_min", "cs_at_10", "deaths_pre15", "gold_diff_15"}
+    assert d["loss_types_available"] is False  # no ML run yet

@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from riftlab import db, settings_store
-from riftlab.api import queries
+from riftlab.api import queries, wards
 from riftlab.api.sync import SyncJob
 from riftlab.config import PROJECT_ROOT, ConfigError, load_settings
 from riftlab.riot_client import RiotApiError, RiotAuthError, RiotClient, RiotNotFoundError
@@ -98,6 +98,16 @@ def get_champions(role: str | None = None, conn: sqlite3.Connection = Depends(ge
 def get_champion_benchmark(role: str | None = None, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
     me = _require_me(conn)
     return queries.champion_benchmark(conn, me["puuid"], role or queries._main_role(conn))
+
+
+@app.get("/api/wards")
+def get_wards(
+    period: Literal["20", "50", "season"] = "20",
+    role: str | None = None,
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> dict:
+    me = _require_me(conn)
+    return wards.ward_benchmark(conn, me["puuid"], period, role or None)
 
 
 @app.get("/api/matches/{match_id}")

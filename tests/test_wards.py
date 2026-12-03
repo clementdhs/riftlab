@@ -95,3 +95,28 @@ def test_flags_low_sample_and_missing_games(conn):
 
 def test_defaults_to_main_role(conn):
     assert wards.ward_benchmark(conn, ME)["role"] == "BOTTOM"
+
+
+def test_wards_route(conn, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from riftlab.api import main
+
+    conn.commit()
+
+    def conn_override():
+        c = db.connect(tmp_path / "wards.db", check_same_thread=False)
+        try:
+            yield c
+        finally:
+            c.close()
+
+    main.app.dependency_overrides[main.get_conn] = conn_override
+    try:
+        client = TestClient(main.app)
+        response = client.get("/api/wards", params={"period": "season", "role": "BOTTOM"})
+        assert response.status_code == 200
+        assert response.json()["role"] == "BOTTOM"
+        assert client.get("/api/wards", params={"period": "week"}).status_code == 422
+    finally:
+        main.app.dependency_overrides.clear()

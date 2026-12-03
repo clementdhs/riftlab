@@ -1,0 +1,15 @@
+# Secrets
+.env
+
+# Local data
+data/
+*.db
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/

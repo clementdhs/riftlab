@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "riftlab"
+version = "0.1.0"
+description = "Statistiques et analyses ML de mes parties League of Legends"
+requires-python = ">=3.15"
+dependencies = [
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+app = ["pandas>=3.0", "streamlit>=1.60"]
+ml = ["pandas>=3.0", "scikit-learn>=1.8", "lightgbm>=4.7", "shap>=0.54"]
+
+[tool.setuptools.packages.find]
+include = ["riftlab*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

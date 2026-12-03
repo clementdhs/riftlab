@@ -1,0 +1,194 @@
+import json
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from riftlab import db, settings_store
+from riftlab.api import main, queries
+from riftlab.api.sync import SyncJob
+from riftlab.features import rebuild_features
+from riftlab.ingest import parse_match
+from riftlab.riot_client import RiotClient
+from tests.conftest import load_fixture
+
+ME = "puuid-01"
+MATCH_ID = "EUW1_1000000001"
+
+
+@pytest.fixture
+def db_path(tmp_path):
+    path = tmp_path / "riftlab.db"
+    conn = db.connect(path)
+    db.insert_match(conn, parse_match(load_fixture("ranked_match.json"), load_fixture("ranked_timeline.json")))
+    db.upsert_player(conn, ME, "Player01#TEST", tier="GOLD", division="II", lp=54, is_me=True)
+    rebuild_features(conn, ME)
+    conn.close()
+    return path
+
+
+@pytest.fixture
+def files(tmp_path, monkeypatch):
+    env, prefs = tmp_path / ".env", tmp_path / "settings.json"
+    env.write_text("# my comment\nRIOT_API_KEY=RGAPI-1234-abcd-wxyz\nRIOT_ID=Player01#TEST\n", encoding="utf-8")
+    for fn in ("public_settings", "save_settings"):
+        original = getattr(settings_store, fn)
+        monkeypatch.setattr(
+            settings_store, fn,
+            lambda *a, _o=original, **kw: _o(*a, **{"env_path": env, "prefs_path": prefs, **kw}),
+        )
+    for name in ("RIOT_API_KEY", "RIOT_ID", "PLATFORM", "REGION", "RIOT_API_KEY_TYPE", "RIOT_API_KEY_SAVED_AT"):
+        monkeypatch.delenv(name, raising=False)
+    return env, prefs
+
+
+@pytest.fixture
+def client(db_path):
+    def conn_override():
+        conn = db.connect(db_path)
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    main.app.dependency_overrides[main.get_conn] = conn_override
+    yield TestClient(main.app)
+    main.app.dependency_overrides.clear()
+
+
+# --- read routes --------------------------------------------------------------------
+
+
+def test_me(client):
+    me = client.get("/api/me").json()
+    assert (me["tier"], me["division"], me["lp"], me["main_role"]) == ("GOLD", "II", 54, "Top")
+
+
+def test_me_without_data(tmp_path):
+    def empty():
+        conn = db.connect(tmp_path / "empty.db")
+        yield conn
+        conn.close()
+
+    main.app.dependency_overrides[main.get_conn] = empty
+    try:
+        assert TestClient(main.app).get("/api/me").status_code == 404
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def test_dashboard(client):
+    d = client.get("/api/dashboard", params={"period": "20"}).json()
+    assert d["games"] == 1
+    k = d["kpis"]
+    assert (k["wins"], k["losses"], k["winrate"]) == (1, 0, 1.0)
+    assert k["cs_per_min"] == pytest.approx(135 / (1299 / 60))
+    assert (k["gold_diff_15"], k["deaths_pre15"]) == (4467 - 6800, 3)
+    assert d["recent"][0]["match_id"] == MATCH_ID
+    assert d["deaths_map"]["total"] == 3
+    assert sum(map(sum, d["deaths_map"]["grid"])) == 3
+
+
+def test_dashboard_role_filter(client):
+    assert client.get("/api/dashboard", params={"role": "MIDDLE"}).json()["games"] == 0
+    assert client.get("/api/dashboard", params={"role": "TOP"}).json()["games"] == 1
+
+
+def test_dashboard_rejects_unknown_period(client):
+    assert client.get("/api/dashboard", params={"period": "7"}).status_code == 422
+
+
+def test_match_detail(client):
+    m = client.get(f"/api/matches/{MATCH_ID}").json()
+    assert (m["champion"], m["win"], m["queue"]) == ("DrMundo", True, "Classée solo/duo")
+    assert m["opponent"]["champion"]
+    assert len(m["my_deaths"]) == 4
+    assert [d["minute"] for d in m["my_deaths"]] == sorted(d["minute"] for d in m["my_deaths"])
+    assert m["gold_curve"][0] == {"minute": 0, "diff": 0}
+    versus = {v["label"]: v for v in m["versus"]}
+    assert (versus["CS à 10 min"]["me"], versus["CS à 10 min"]["verdict"]) == (54, "bad")
+    assert versus["Or à 15 min"]["me"] == 4467
+
+
+def test_match_not_found(client):
+    assert client.get("/api/matches/EUW1_0").status_code == 404
+
+
+@pytest.mark.parametrize(("x", "y", "zone"), [
+    (500, 500, "base bleue"), (14000, 14000, "base rouge"), (7400, 7500, "lane du milieu"),
+    (1000, 9000, "lane du haut"), (9000, 1000, "lane du bas"), (5000, 9800, "rivière haute"),
+    (9800, 5100, "rivière basse"), (4000, 7000, "jungle bleue"), (11000, 8000, "jungle rouge"),
+])
+def test_map_zones(x, y, zone):
+    assert queries.map_zone(x, y) == zone
+
+
+# --- settings -----------------------------------------------------------------------
+
+
+def test_settings_never_return_the_key(client, files):
+    s = client.get("/api/settings").json()
+    assert s["key_hint"] == "RGAPI-…wxyz"
+    assert "RGAPI-1234-abcd-wxyz" not in json.dumps(s)
+
+
+def test_save_settings_keeps_other_lines_and_key(client, files):
+    env, prefs = files
+    payload = {"riot_id": "Mon Pseudo#EUW", "platform": "eun1", "key_type": "dev", "queues": [420, 440],
+               "history": "season"}
+    s = client.put("/api/settings", json=payload).json()
+    text = env.read_text(encoding="utf-8")
+    assert "# my comment" in text and "RIOT_API_KEY=RGAPI-1234-abcd-wxyz" in text
+    assert 'RIOT_ID="Mon Pseudo#EUW"' in text and 'REGION="europe"' in text
+    assert (s["riot_id"], s["platform"], s["queues"], s["history"]) == ("Mon Pseudo#EUW", "eun1", [420, 440], "season")
+    assert s["key_expires_at"] is None  # key was not saved through the app
+
+
+def test_save_new_key_sets_expiry(client, files):
+    payload = {"riot_id": "Player01#TEST", "platform": "euw1", "key_type": "dev", "queues": [420],
+               "history": "200", "api_key": "RGAPI-new-key-9876"}
+    s = client.put("/api/settings", json=payload).json()
+    assert s["key_hint"] == "RGAPI-…9876"
+    assert s["key_saved_at"] and s["key_expires_at"] > s["key_saved_at"]
+
+
+@pytest.mark.parametrize("change", [{"riot_id": "SansTag"}, {"queues": []}, {"platform": "na1"}])
+def test_invalid_settings_rejected(client, files, change):
+    payload = {"riot_id": "Player01#TEST", "platform": "euw1", "key_type": "dev", "queues": [420],
+               "history": "200", **change}
+    assert client.put("/api/settings", json=payload).status_code == 422
+
+
+# --- sync ---------------------------------------------------------------------------
+
+
+def test_sync_job_imports_and_reports(tmp_path, monkeypatch):
+    match, timeline = load_fixture("ranked_match.json"), load_fixture("ranked_timeline.json")
+
+    def handler(request: httpx.Request):
+        path = request.url.path
+        if path.startswith("/riot/account"):
+            return httpx.Response(200, json={"puuid": ME, "gameName": "Player01", "tagLine": "TEST"})
+        if path.startswith("/lol/league"):
+            return httpx.Response(200, json=[])
+        if path.endswith("/ids"):
+            return httpx.Response(200, json=[MATCH_ID] if request.url.params["start"] == "0" else [])
+        return httpx.Response(200, json=timeline if path.endswith("/timeline") else match)
+
+    monkeypatch.setenv("RIOT_API_KEY", "x")
+    monkeypatch.setenv("RIOT_ID", "Player01#TEST")
+    monkeypatch.setattr("riftlab.api.sync.load_prefs", lambda: {"queues": [420], "history": "200"})
+
+    def factory(key, platform, region):
+        return RiotClient(key, platform, region, transport=httpx.MockTransport(handler), sleep=lambda s: None)
+
+    job = SyncJob(client_factory=factory, db_path=tmp_path / "sync.db", raw_dir=tmp_path / "raw")
+    assert job.start()
+    job.join(10)
+    assert job.state["status"] == "done", job.state["message"]
+    assert (job.state["new"], job.state["done"], job.state["total"]) == (1, 1, 1)
+
+    conn = db.connect(tmp_path / "sync.db")
+    assert conn.execute("SELECT COUNT(*) FROM features").fetchone()[0] == 1
+    conn.close()
+    assert (tmp_path / "raw" / "matches" / f"{MATCH_ID}.json").exists()

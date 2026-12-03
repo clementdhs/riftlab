@@ -5,6 +5,10 @@
 data/
 *.db
 
+# Front-end
+web/node_modules/
+web/dist/
+
 # Python
 .venv/
 __pycache__/

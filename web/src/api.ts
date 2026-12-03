@@ -1,0 +1,151 @@
+/** Typed client for the FastAPI backend (/api). */
+
+export type Period = '20' | '50' | 'season'
+
+export interface Me {
+  riot_id: string
+  tier: string | null
+  division: string | null
+  lp: number | null
+  main_role: string | null
+  roles: { value: string; label: string; games: number }[]
+}
+
+export interface RecentMatch {
+  match_id: string
+  champion: string
+  role: string | null
+  win: boolean
+  kills: number
+  deaths: number
+  assists: number
+  cs_per_min: number
+  gold_diff_15: number | null
+  duration_s: number
+  game_start: number
+}
+
+export interface Dashboard {
+  games: number
+  kpis: {
+    wins: number
+    losses: number
+    winrate: number | null
+    cs_per_min: number | null
+    gold_diff_15: number | null
+    deaths_pre15: number | null
+  }
+  cs_curve: { match_id: string; game_start: number; cs_per_min: number }[]
+  recent: RecentMatch[]
+  deaths_map: {
+    grid: number[][]
+    total: number
+    hotspot: { zone: string; count: number; from_min: number; to_min: number } | null
+  }
+}
+
+export interface VersusRow {
+  label: string
+  me: number | null
+  opp: number | null
+  verdict: 'good' | 'bad' | 'neutral'
+  unit: string
+}
+
+export interface MatchDetail {
+  match_id: string
+  queue: string
+  game_start: number
+  duration_s: number
+  is_remake: boolean
+  patch: string | null
+  champion: string
+  role: string | null
+  win: boolean
+  opponent: { champion: string; riot_id: string | null } | null
+  stats: {
+    kills: number
+    deaths: number
+    assists: number
+    cs_per_min: number
+    vision_score: number
+    damage_champs: number
+  }
+  gold_curve: { minute: number; diff: number }[]
+  my_deaths: { minute: number; x: number | null; y: number | null }[]
+  moments: { time_ms: number; kind: 'good' | 'bad'; title: string; text: string }[]
+  versus: VersusRow[]
+}
+
+export interface Settings {
+  riot_id: string
+  platform: string
+  platforms: { value: string; label: string }[]
+  key_hint: string | null
+  key_type: 'dev' | 'personal'
+  key_saved_at: string | null
+  key_expires_at: string | null
+  queues_available: { value: number; label: string }[]
+  queues: number[]
+  history: '100' | '200' | 'season'
+}
+
+export interface SettingsIn {
+  riot_id: string
+  platform: string
+  key_type: 'dev' | 'personal'
+  queues: number[]
+  history: '100' | '200' | 'season'
+  api_key?: string
+}
+
+export interface SyncState {
+  status: 'idle' | 'running' | 'done' | 'error'
+  queue: string | null
+  done: number
+  total: number
+  new: number
+  message: string | null
+  started_at: string | null
+  finished_at: string | null
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...init?.headers },
+  })
+  if (!response.ok) {
+    let message = `Erreur ${response.status}`
+    try {
+      const body = await response.json()
+      if (typeof body.detail === 'string') message = body.detail
+      else if (Array.isArray(body.detail)) message = 'Valeurs invalides.'
+    } catch {
+      /* no JSON body */
+    }
+    throw new ApiError(message, response.status)
+  }
+  return response.json() as Promise<T>
+}
+
+export const api = {
+  me: () => request<Me>('/me'),
+  dashboard: (period: Period, role: string | null) =>
+    request<Dashboard>(`/dashboard?period=${period}${role ? `&role=${encodeURIComponent(role)}` : ''}`),
+  match: (id: string) => request<MatchDetail>(`/matches/${encodeURIComponent(id)}`),
+  settings: () => request<Settings>('/settings'),
+  saveSettings: (body: SettingsIn) => request<Settings>('/settings', { method: 'PUT', body: JSON.stringify(body) }),
+  testConnection: () => request<{ ok: boolean; message: string }>('/settings/test', { method: 'POST' }),
+  startSync: () => request<SyncState>('/sync', { method: 'POST' }),
+  syncStatus: () => request<SyncState>('/sync/status'),
+}

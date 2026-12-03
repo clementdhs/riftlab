@@ -1,0 +1,60 @@
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/space-grotesk/500.css";
+@import "@fontsource/space-grotesk/700.css";
+@import "tailwindcss";
+
+/* Style A · Sombre analytique */
+@theme {
+  --color-bg: #0d1117;
+  --color-card: #161b24;
+  --color-line: #252c38;
+  --color-field: #2e3644;
+  --color-text: #e6eaf0;
+  --color-muted: #9aa4b2;
+  --color-accent: #2dd4bf;
+  --color-win: #60a5fa;
+  --color-loss: #fb923c;
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+}
+
+a {
+  color: var(--color-muted);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--color-text);
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-line bg-card;
+  }
+  .card-title {
+    @apply m-0 text-base font-semibold;
+  }
+  .btn-primary,
+  .btn-ghost {
+    @apply inline-flex h-11 cursor-pointer items-center justify-center rounded-lg px-4 font-medium disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-0 bg-accent font-semibold text-bg;
+  }
+  .btn-ghost {
+    @apply border border-field bg-transparent text-text;
+  }
+  .field {
+    @apply h-11 rounded-lg border border-field bg-bg px-3 font-medium text-text;
+  }
+}

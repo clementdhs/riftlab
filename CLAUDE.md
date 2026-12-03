@@ -13,4 +13,5 @@ Lis BRIEF.md avant toute tâche.
 ## Avancement
 
 - Étape 1 (socle et connexion) : validée le 2026-12-03.
-- Prochaine : étape 2 (import des parties). Proposer le plan et attendre l'accord avant de coder.
+- Étape 2 (import des parties) : validée le 2026-12-03. Import : `python -m riftlab.ingest` (`--queue 440` flex, `--rebuild` depuis data/raw). L'API ne renvoie que 40 parties solo/duo pour ce compte.
+- Prochaine : étape 3 (calcul des stats). Proposer le plan et attendre l'accord avant de coder. À trancher : le brief dit « rôle principal mid », mais les parties récentes sont en support/ADC.

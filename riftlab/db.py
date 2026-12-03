@@ -1,0 +1,154 @@
+"""SQLite schema and access. Raw JSON stays in data/raw/; the database only
+holds what the screens and the ML need, and can be rebuilt from the raw files."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
+from riftlab.config import PROJECT_ROOT
+
+DATA_DIR = PROJECT_ROOT / "data"
+DB_PATH = DATA_DIR / "riftlab.db"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS players (
+    puuid       TEXT PRIMARY KEY,
+    riot_id     TEXT,
+    tier        TEXT,
+    division    TEXT,
+    lp          INTEGER,
+    is_me       INTEGER NOT NULL DEFAULT 0,
+    updated_at  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS matches (
+    match_id    TEXT PRIMARY KEY,
+    queue_id    INTEGER NOT NULL,
+    game_start  INTEGER NOT NULL,          -- epoch milliseconds
+    duration_s  INTEGER NOT NULL,
+    patch       TEXT,
+    is_remake   INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS participants (
+    match_id        TEXT NOT NULL REFERENCES matches(match_id) ON DELETE CASCADE,
+    puuid           TEXT NOT NULL,
+    participant_id  INTEGER NOT NULL,      -- 1..10, as in the timeline
+    riot_id         TEXT,
+    champion        TEXT NOT NULL,
+    role            TEXT,                  -- teamPosition: TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY
+    team_id         INTEGER NOT NULL,
+    win             INTEGER NOT NULL,
+    kills           INTEGER NOT NULL,
+    deaths          INTEGER NOT NULL,
+    assists         INTEGER NOT NULL,
+    cs_total        INTEGER NOT NULL,
+    gold            INTEGER NOT NULL,
+    damage_champs   INTEGER NOT NULL,
+    vision_score    INTEGER NOT NULL,
+    opponent_puuid  TEXT,
+    PRIMARY KEY (match_id, puuid)
+);
+
+CREATE TABLE IF NOT EXISTS frames (
+    match_id  TEXT NOT NULL REFERENCES matches(match_id) ON DELETE CASCADE,
+    puuid     TEXT NOT NULL,
+    minute    INTEGER NOT NULL,
+    gold      INTEGER NOT NULL,            -- total gold earned so far
+    xp        INTEGER NOT NULL,
+    level     INTEGER NOT NULL,
+    cs        INTEGER NOT NULL,            -- minions + jungle monsters
+    x         INTEGER,
+    y         INTEGER,
+    PRIMARY KEY (match_id, puuid, minute)
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    match_id      TEXT NOT NULL REFERENCES matches(match_id) ON DELETE CASCADE,
+    event_idx     INTEGER NOT NULL,        -- order within the match
+    timestamp_ms  INTEGER NOT NULL,
+    type          TEXT NOT NULL,           -- CHAMPION_KILL, WARD_PLACED, ...
+    killer_puuid  TEXT,                    -- killer, or ward owner
+    victim_puuid  TEXT,
+    team_id       INTEGER,                 -- team of the killer (objectives)
+    detail        TEXT,                    -- monster, building or ward type
+    x             INTEGER,
+    y             INTEGER,
+    PRIMARY KEY (match_id, event_idx)
+);
+
+CREATE INDEX IF NOT EXISTS idx_participants_puuid ON participants(puuid);
+CREATE INDEX IF NOT EXISTS idx_events_type ON events(match_id, type);
+"""
+
+DATA_TABLES = ("events", "frames", "participants", "matches")
+
+
+def connect(path: Path | str = DB_PATH) -> sqlite3.Connection:
+    if path != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.executescript(SCHEMA)
+    return conn
+
+
+def known_match_ids(conn: sqlite3.Connection) -> set[str]:
+    return {row[0] for row in conn.execute("SELECT match_id FROM matches")}
+
+
+def insert_match(conn: sqlite3.Connection, rows: dict[str, list[dict]]) -> None:
+    """Insert one parsed match (see ingest.parse_match) in a single transaction."""
+    with conn:
+        for table in ("matches", "participants", "frames", "events"):
+            records = rows[table]
+            if not records:
+                continue
+            columns = list(records[0])
+            sql = (
+                f"INSERT OR REPLACE INTO {table} ({', '.join(columns)}) "
+                f"VALUES ({', '.join(':' + c for c in columns)})"
+            )
+            conn.executemany(sql, records)
+
+
+def clear_match_data(conn: sqlite3.Connection) -> None:
+    with conn:
+        for table in DATA_TABLES:
+            conn.execute(f"DELETE FROM {table}")
+
+
+def upsert_player(
+    conn: sqlite3.Connection,
+    puuid: str,
+    riot_id: str,
+    *,
+    tier: str | None = None,
+    division: str | None = None,
+    lp: int | None = None,
+    is_me: bool = False,
+) -> None:
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO players (puuid, riot_id, tier, division, lp, is_me, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(puuid) DO UPDATE SET
+                riot_id = excluded.riot_id, tier = excluded.tier, division = excluded.division,
+                lp = excluded.lp, is_me = MAX(players.is_me, excluded.is_me),
+                updated_at = excluded.updated_at
+            """,
+            (puuid, riot_id, tier, division, lp, int(is_me), datetime.now(UTC).isoformat(timespec="seconds")),
+        )
+
+
+def count_my_matches(conn: sqlite3.Connection, puuid: str, queue_id: int | None = None) -> int:
+    sql = "SELECT COUNT(*) FROM matches m JOIN participants p USING (match_id) WHERE p.puuid = ?"
+    params: list = [puuid]
+    if queue_id is not None:
+        sql += " AND m.queue_id = ?"
+        params.append(queue_id)
+    return conn.execute(sql, params).fetchone()[0]

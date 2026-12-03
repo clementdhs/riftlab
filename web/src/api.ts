@@ -191,6 +191,25 @@ export interface LossType {
   profile: { feature: string; label: string; value: number; my_mean: number; behind: number }[]
 }
 
+export interface MlValidation {
+  tested: number
+  accuracy: number
+  lightgbm_accuracy: number
+  baseline_accuracy: number
+  folds: { train: number; test: number }[]
+}
+
+// Same model trained on the Platinum reference players' games of one role.
+export interface MlReferenceModel {
+  role: string
+  n_games: number
+  n_wins: number
+  n_players: number
+  small_sample: boolean
+  validation: MlValidation
+  factors: MlFactor[]
+}
+
 export interface MlRun {
   trained_at: string
   model: string
@@ -198,14 +217,9 @@ export interface MlRun {
   n_wins: number
   roles: Record<string, number>
   small_sample: boolean
-  validation: {
-    tested: number
-    accuracy: number
-    lightgbm_accuracy: number
-    baseline_accuracy: number
-    folds: { train: number; test: number }[]
-  }
+  validation: MlValidation
   factors: MlFactor[]
+  platinum?: MlReferenceModel | null // absent in runs saved before issue #1
   simulator: {
     deaths: number[]
     cs: number[]

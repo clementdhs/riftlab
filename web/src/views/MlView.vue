@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { ApiError, api, type MlRun } from '@/api'
 import CostlyDeaths from '@/components/CostlyDeaths.vue'
 import FactorBars from '@/components/FactorBars.vue'
+import FactorCompare, { type FactorSeries } from '@/components/FactorCompare.vue'
 import { num, percent } from '@/format'
 
 const ROLE_LABELS: Record<string, string> = { BOTTOM: 'ADC', MIDDLE: 'mid' }
@@ -35,6 +36,34 @@ const roles = computed(() =>
 )
 const v = computed(() => run.value?.validation)
 const beatsBaseline = computed(() => !!v.value && v.value.accuracy > v.value.baseline_accuracy)
+
+// --- Platinum model (same variables, trained on the reference players' games)
+const plat = computed(() => run.value?.platinum ?? null)
+const platRole = computed(() => (plat.value ? ROLE_LABELS[plat.value.role] ?? plat.value.role : ''))
+const platBeats = computed(() => !!plat.value && plat.value.validation.accuracy > plat.value.validation.baseline_accuracy)
+const series = computed<FactorSeries[]>(() => {
+  const r = run.value
+  const p = plat.value
+  if (!r || !p) return []
+  const detail = (n: number, acc: number, naive: number) =>
+    `${n} parties · précision ${percent(acc)} · naïf ${percent(naive)}`
+  return [
+    {
+      key: 'me',
+      title: 'Toi',
+      detail: detail(r.n_games, r.validation.accuracy, r.validation.baseline_accuracy),
+      good: beatsBaseline.value,
+      factors: r.factors,
+    },
+    {
+      key: 'platinum',
+      title: `${platRole.value} Platine`,
+      detail: detail(p.n_games, p.validation.accuracy, p.validation.baseline_accuracy),
+      good: platBeats.value,
+      factors: p.factors,
+    },
+  ]
+})
 
 // --- simulator: sliders move over the grid precomputed by the backend
 const deathsIdx = ref(0)
@@ -74,7 +103,10 @@ function profileValue(feature: string, value: number): string {
     <section class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="m-0 font-display text-[34px] font-bold tracking-tight">Analyses ML</h1>
-        <p class="m-0 mt-1.5 text-muted">Ce que tes propres parties disent de tes victoires et de tes défaites.</p>
+        <p class="m-0 mt-1.5 text-muted">
+          Ce que tes parties disent de tes victoires et de tes défaites, à côté de ce qui fait gagner les joueurs
+          Platine.
+        </p>
       </div>
       <div class="flex flex-wrap gap-3">
         <template v-if="run && v">
@@ -125,7 +157,7 @@ function profileValue(feature: string, value: number): string {
       </div>
 
       <section class="flex flex-wrap items-stretch gap-4">
-        <div class="card flex min-w-0 flex-[999_1_520px] flex-col gap-3.5 p-5">
+        <div class="card flex min-w-0 flex-col gap-3.5 p-5" :class="plat ? 'flex-[999_1_700px]' : 'flex-[999_1_520px]'">
           <div>
             <h2 class="card-title">Facteurs de victoire (valeurs SHAP moyennes)</h2>
             <p class="m-0 mt-1 text-xs text-muted">
@@ -134,9 +166,19 @@ function profileValue(feature: string, value: number): string {
               de la variable dans les prédictions.
             </p>
           </div>
-          <FactorBars :factors="run.factors" />
+          <template v-if="plat">
+            <FactorCompare :series="series" order-by="platinum" />
+            <p class="m-0 text-xs leading-normal text-muted">
+              La colonne Platine montre ce qui compte en général pour un {{ platRole }} de ce niveau
+              ({{ plat.n_players }} joueurs) ; la tienne, ce qui compte dans tes parties. Une variable qui pèse lourd
+              chez les Platine et où tu es souvent en retard est une bonne piste de travail. La précision dit si le
+              modèle devine mieux le résultat que le modèle naïf : sinon, ses facteurs sont fragiles.
+            </p>
+          </template>
+          <FactorBars v-else :factors="run.factors" />
           <p class="m-0 mt-1 text-xs leading-normal text-muted">
-            Ce sont des corrélations dans tes parties, pas des causes certaines : à utiliser comme pistes de travail.
+            Corrélation n'est pas causalité : ces facteurs vont avec la victoire, ils ne la causent pas forcément.
+            À utiliser comme pistes de travail.
           </p>
         </div>
 
@@ -199,6 +241,17 @@ function profileValue(feature: string, value: number): string {
               ? 'Le modèle fait mieux que le modèle naïf : les facteurs ont un peu de poids.'
               : 'Le modèle ne fait pas mieux que le modèle naïf : avec si peu de parties, les facteurs restent fragiles.'
           }}
+        </p>
+        <p v-if="plat" class="m-0 text-muted">
+          Même test pour le modèle entraîné sur {{ plat.n_games }} parties {{ platRole }} de {{ plat.n_players }} joueurs
+          Platine : <strong class="text-text">{{ percent(plat.validation.accuracy) }}</strong> de bons résultats,
+          contre <strong class="text-text">{{ percent(plat.validation.baseline_accuracy) }}</strong> pour le modèle
+          naïf (LightGBM {{ percent(plat.validation.lightgbm_accuracy) }}).
+          <span :class="platBeats ? 'text-win' : 'text-loss'">{{
+            platBeats
+              ? 'Avec beaucoup plus de parties, ses facteurs sont plus solides que les tiens.'
+              : 'Il ne fait pas mieux que le modèle naïf : ses facteurs restent fragiles.'
+          }}</span>
         </p>
         <p class="m-0 text-xs text-muted">
           Parties {{ roles }}, stats mesurées avant 15 min uniquement · entraîné le {{ trainedAt }}.

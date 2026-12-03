@@ -1,0 +1,30 @@
+[
+  {
+    "leagueId": "00000000-0000-0000-0000-000000000000",
+    "queueType": "RANKED_FLEX_SR",
+    "tier": "SILVER",
+    "rank": "I",
+    "puuid": "test-puuid-0000000000000000000000000000000000000000000000000000000000000000",
+    "leaguePoints": 12,
+    "wins": 8,
+    "losses": 7,
+    "veteran": false,
+    "inactive": false,
+    "freshBlood": false,
+    "hotStreak": false
+  },
+  {
+    "leagueId": "11111111-1111-1111-1111-111111111111",
+    "queueType": "RANKED_SOLO_5x5",
+    "tier": "GOLD",
+    "rank": "II",
+    "puuid": "test-puuid-0000000000000000000000000000000000000000000000000000000000000000",
+    "leaguePoints": 47,
+    "wins": 54,
+    "losses": 46,
+    "veteran": false,
+    "inactive": false,
+    "freshBlood": false,
+    "hotStreak": true
+  }
+]

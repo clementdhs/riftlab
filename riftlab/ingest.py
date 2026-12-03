@@ -258,16 +258,18 @@ def ingest(
 def rebuild(conn: sqlite3.Connection, raw_dir: Path = RAW_DIR, log: Callable[[str], None] = print) -> int:
     """Recreate all match tables from the raw JSON files, without any API call."""
     db.clear_match_data(conn)
-    rebuilt = 0
+    rebuilt = no_timeline = 0
     for match_path in sorted((raw_dir / "matches").glob("*.json")):
         timeline_path = raw_dir / "timelines" / match_path.name
-        if not timeline_path.exists():
-            log(f"{match_path.stem} : timeline absente, ignorée.")
+        if not timeline_path.exists():  # e.g. a reference player's game outside the compared role
+            no_timeline += 1
             continue
         match = json.loads(match_path.read_text(encoding="utf-8"))
         timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
         db.insert_match(conn, parse_match(match, timeline))
         rebuilt += 1
+    if no_timeline:
+        log(f"{no_timeline} partie(s) sans timeline ignorée(s).")
     return rebuilt
 
 

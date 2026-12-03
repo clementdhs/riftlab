@@ -202,6 +202,8 @@ export interface Settings {
   queues_available: { value: number; label: string }[]
   queues: number[]
   history: '100' | '200' | 'season'
+  auto_sync: boolean
+  last_sync_at: string | null
 }
 
 export interface SettingsIn {
@@ -210,11 +212,14 @@ export interface SettingsIn {
   key_type: 'dev' | 'personal'
   queues: number[]
   history: '100' | '200' | 'season'
+  auto_sync: boolean
   api_key?: string
 }
 
 export interface SyncState {
-  status: 'idle' | 'running' | 'done' | 'error'
+  /** skipped: the automatic sync at startup did not run (no key, expired key, other import). */
+  status: 'idle' | 'running' | 'done' | 'error' | 'skipped'
+  auto: boolean
   queue: string | null
   done: number
   total: number

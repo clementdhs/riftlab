@@ -2,14 +2,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { api, type SettingsIn } from '@/api'
-import { timeUntil } from '@/format'
+import { timeAgo, timeUntil } from '@/format'
 import { useSync } from '@/useSync'
 
 const queryClient = useQueryClient()
 const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings })
 const { status: sync, running, start } = useSync()
 
-const form = reactive<SettingsIn>({ riot_id: '', platform: 'euw1', key_type: 'dev', queues: [420], history: '200' })
+const form = reactive<SettingsIn>({
+  riot_id: '', platform: 'euw1', key_type: 'dev', queues: [420], history: '200', auto_sync: true,
+})
 const newKey = ref('')
 const showKey = ref(false)
 
@@ -17,7 +19,10 @@ watch(
   () => settings.data.value,
   (s) => {
     if (!s) return
-    Object.assign(form, { riot_id: s.riot_id, platform: s.platform, key_type: s.key_type, queues: [...s.queues], history: s.history })
+    Object.assign(form, {
+      riot_id: s.riot_id, platform: s.platform, key_type: s.key_type, queues: [...s.queues], history: s.history,
+      auto_sync: s.auto_sync,
+    })
   },
   { immediate: true },
 )
@@ -31,6 +36,22 @@ const save = useMutation({
   },
 })
 const test = useMutation({ mutationFn: api.testConnection })
+
+// Saved at once, from the stored settings: fields being edited elsewhere on the page stay unsaved.
+const saveAutoSync = useMutation({
+  mutationFn: (auto_sync: boolean) => {
+    const s = settings.data.value!
+    return api.saveSettings({
+      riot_id: s.riot_id, platform: s.platform, key_type: s.key_type, queues: s.queues, history: s.history, auto_sync,
+    })
+  },
+  onSuccess: (data) => queryClient.setQueryData(['settings'], data),
+  onError: () => { form.auto_sync = !form.auto_sync },
+})
+const lastSync = computed(() => {
+  const at = settings.data.value?.last_sync_at
+  return at ? timeAgo(Date.parse(at)) : null
+})
 
 async function saveAndSync() {
   await save.mutateAsync()
@@ -158,18 +179,38 @@ const tips = [
           </select>
         </label>
 
+        <div class="flex flex-col gap-1">
+          <label class="flex min-h-11 items-center gap-2">
+            <input
+              v-model="form.auto_sync"
+              type="checkbox"
+              class="size-[18px] accent-accent"
+              :disabled="!settings.data.value || saveAutoSync.isPending.value"
+              @change="saveAutoSync.mutate(form.auto_sync)"
+            />
+            Actualiser mes parties automatiquement à l'ouverture de l'appli
+          </label>
+          <p class="m-0 text-[13px] text-muted">
+            Au plus une fois toutes les 30 minutes, seulement si la clé est valide et qu'aucun autre import ne tourne.
+            <template v-if="lastSync">Dernière synchro réussie : {{ lastSync }}.</template>
+          </p>
+          <p v-if="saveAutoSync.error.value" class="m-0 text-[13px] text-loss" role="alert">
+            {{ saveAutoSync.error.value.message }}
+          </p>
+        </div>
+
         <div v-if="progress" class="flex flex-col gap-2">
           <div class="flex justify-between text-[13px]">
             <span v-if="progress.status === 'running'">
               Import en cours<template v-if="progress.queue"> ({{ progress.queue }})</template> :
               {{ progress.done }} / {{ progress.total }} parties
             </span>
-            <span v-else :class="progress.status === 'error' ? 'text-loss' : 'text-accent'">{{ progress.message }}</span>
+            <span v-else :class="progress.status === 'done' ? 'text-accent' : 'text-loss'">{{ progress.message }}</span>
             <span v-if="progress.status === 'running' && progress.remaining" class="text-muted">
               environ {{ progress.remaining }} min restantes
             </span>
           </div>
-          <div class="h-2 rounded bg-line">
+          <div v-if="progress.status !== 'skipped'" class="h-2 rounded bg-line">
             <div class="h-2 rounded bg-accent transition-all" :style="{ width: `${progress.status === 'running' ? progress.pct : 100}%` }" />
           </div>
         </div>

@@ -16,11 +16,10 @@ from pydantic import BaseModel
 from riftlab import db, settings_store
 from riftlab.api import queries, wards
 from riftlab.api.sync import SyncJob
-from riftlab.config import PROJECT_ROOT, ConfigError, load_settings
+from riftlab.config import ConfigError, load_settings
 from riftlab.import_lock import ImportBusy
 from riftlab.riot_client import RiotApiError, RiotAuthError, RiotClient, RiotNotFoundError
-
-WEB_DIST = PROJECT_ROOT / "web" / "dist"
+from riftlab.webbuild import WEB_DIST
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:

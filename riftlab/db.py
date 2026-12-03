@@ -115,6 +115,16 @@ CREATE TABLE IF NOT EXISTS ml_runs (
     result      TEXT NOT NULL
 );
 
+-- Goals I set myself (issue #4): user data, never rebuilt. role NULL = all roles.
+CREATE TABLE IF NOT EXISTS goals (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    stat        TEXT NOT NULL,
+    direction   TEXT NOT NULL CHECK (direction IN ('at_least', 'at_most')),
+    target      REAL NOT NULL,
+    role        TEXT,
+    created_at  TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_participants_puuid ON participants(puuid);
 CREATE INDEX IF NOT EXISTS idx_events_type ON events(match_id, type);
 """
@@ -147,6 +157,13 @@ def _migrate(conn: sqlite3.Connection) -> None:
                     "SELECT puuid, ref_role FROM players WHERE ref_role IS NOT NULL"
                 )
             conn.execute("PRAGMA user_version = 1")
+    if version < 2:
+        with conn:  # the dashboard's former fixed objective becomes the first goal
+            conn.execute(
+                "INSERT INTO goals (stat, direction, target, role, created_at) VALUES ('cs_per_min', 'at_least', 7.0, NULL, ?)",
+                (datetime.now(UTC).isoformat(timespec="seconds"),),
+            )
+            conn.execute("PRAGMA user_version = 2")
     if "ref_role" in columns:
         # Dropped once copied. A process still running older code may add it back: it is ignored then,
         # never copied again (its values would be wrong).

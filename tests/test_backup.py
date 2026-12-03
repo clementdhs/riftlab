@@ -82,3 +82,69 @@ def test_failure_raises_and_leaves_no_partial_copy(db_path, monkeypatch):
     with pytest.raises(backup.BackupError, match="Sauvegarde de la base impossible"):
         backup.backup_database(db_path, "sync", now=T0)
     assert list((db_path.parent / "backups").iterdir()) == []
+
+
+class FakeClient:
+    def __init__(self, *args):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+@pytest.fixture
+def cli(db_path, monkeypatch):
+    """ingest/compare command lines on a temporary database, with a fake client and no API."""
+    from types import SimpleNamespace
+
+    from riftlab import compare, ingest
+
+    settings = SimpleNamespace(api_key="x", platform="euw1", region="europe", riot_id="Player01#TEST",
+                               game_name="Player01", tag_line="TEST")
+    monkeypatch.setattr(db, "DB_PATH", db_path)
+    for module in (ingest, compare):
+        monkeypatch.setattr(module, "load_settings", lambda: settings)
+        monkeypatch.setattr(module, "RiotClient", FakeClient)
+    return ingest, compare
+
+
+def broken_backup(db_path, reason):
+    raise backup.BackupError("Sauvegarde de la base impossible (OSError : disque plein).")
+
+
+def test_compare_backs_up_first(cli, db_path, monkeypatch):
+    _, compare = cli
+    seen = []
+
+    def run(client, conn, **kwargs):
+        seen.append([p.name for p in backup.list_backups(db_path)])
+        raise compare.RiotApiError("stop")
+
+    monkeypatch.setattr(compare, "run_comparison", run)
+    assert compare.main([]) == 1
+    assert len(seen[0]) == 1 and seen[0][0].endswith("-compare.db")
+
+
+@pytest.mark.parametrize("module", ["ingest", "compare"])
+def test_failed_backup_cancels_the_import(cli, monkeypatch, capsys, module):
+    ingest, compare = cli
+    mod = ingest if module == "ingest" else compare
+    monkeypatch.setattr(backup, "backup_database", broken_backup)
+    monkeypatch.setattr(mod, "ingest" if module == "ingest" else "run_comparison",
+                        lambda *a, **k: pytest.fail("imported without a backup"))
+    if module == "ingest":
+        monkeypatch.setattr(FakeClient, "get_account_by_riot_id", lambda self, *a: pytest.fail("API called"),
+                            raising=False)
+    assert mod.main([]) == 1
+    assert "--no-backup" in capsys.readouterr().err
+
+
+def test_no_backup_option(cli, db_path, monkeypatch):
+    _, compare = cli
+    monkeypatch.setattr(backup, "backup_database", broken_backup)
+    monkeypatch.setattr(compare, "run_comparison", lambda *a, **k: (_ for _ in ()).throw(compare.RiotApiError("stop")))
+    assert compare.main(["--no-backup"]) == 1  # got past the backup, stopped by the fake API
+    assert backup.list_backups(db_path) == []

@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 from itertools import zip_longest
 from pathlib import Path
 
-from riftlab import db
+from riftlab import backup, db
+from riftlab.backup import BackupError
 from riftlab.config import ConfigError, load_settings
 from riftlab.import_lock import ImportBusy, import_lock
 from riftlab.ingest import RAW_DIR, _riot_id, load_or_fetch, parse_match
@@ -162,13 +163,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--players", type=int, default=25, help="nombre de joueurs à garder (défaut : 25)")
     parser.add_argument("--games", type=int, default=20, help="parties récentes lues par joueur (défaut : 20)")
     parser.add_argument("--role", choices=ROLES, default=ROLE, help=f"rôle comparé (défaut : {ROLE}, l'ADC)")
+    parser.add_argument("--no-backup", action="store_true", help="ne sauvegarde pas la base avant (déconseillé)")
     args = parser.parse_args(argv)
 
-    conn = db.connect()
+    conn = db.connect(db.DB_PATH)
     try:
         settings = load_settings()
         print("Durée estimée : 40 minutes environ, moins si on relance (limite de 100 requêtes toutes les 2 minutes).")
         with import_lock("riftlab.compare"), RiotClient(settings.api_key, settings.platform, settings.region) as client:
+            if not args.no_backup:
+                backup.backup_database(db.DB_PATH, "compare")
             summary = run_comparison(client, conn, players=args.players, games=args.games, role=args.role)
         print()
         print(f"Joueurs gardés       : {len(summary.kept)}")
@@ -179,6 +183,10 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"Configuration : {exc}", file=sys.stderr)
         return 2
+    except BackupError as exc:
+        print(f"{exc}\nImport annulé : la base n'a pas été modifiée. Pour importer sans copie : --no-backup.",
+              file=sys.stderr)
+        return 1
     except ImportBusy as exc:
         print(exc, file=sys.stderr)
         return 1

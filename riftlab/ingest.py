@@ -15,7 +15,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from riftlab import db
+from riftlab import backup, db
+from riftlab.backup import BackupError
 from riftlab.config import ConfigError, load_settings
 from riftlab.features import rebuild_features
 from riftlab.import_lock import ImportBusy, import_lock
@@ -277,14 +278,20 @@ def rebuild(conn: sqlite3.Connection, raw_dir: Path = RAW_DIR, log: Callable[[st
 # --- command line -------------------------------------------------------------------
 
 
+def _backup(args: argparse.Namespace, reason: str) -> None:
+    if not args.no_backup:
+        backup.backup_database(db.DB_PATH, reason)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m riftlab.ingest", description="Importe mes parties classées.")
     parser.add_argument("--count", type=int, default=200, help="nombre de parties récentes (défaut : 200)")
     parser.add_argument("--queue", type=int, default=QUEUE_RANKED_SOLO, help="420 = solo/duo, 440 = flex")
     parser.add_argument("--rebuild", action="store_true", help="reconstruit la base depuis data/raw, sans appel API")
+    parser.add_argument("--no-backup", action="store_true", help="ne sauvegarde pas la base avant (déconseillé)")
     args = parser.parse_args(argv)
 
-    conn = db.connect()
+    conn = db.connect(db.DB_PATH)
     try:
         if args.rebuild:
             n = rebuild(conn)
@@ -295,6 +302,7 @@ def main(argv: list[str] | None = None) -> int:
 
         settings = load_settings()
         with import_lock("riftlab.ingest"), RiotClient(settings.api_key, settings.platform, settings.region) as client:
+            _backup(args, "ingest")
             account = client.get_account_by_riot_id(settings.game_name, settings.tag_line)
             puuid = account["puuid"]
             solo = next((e for e in client.get_league_entries(puuid) if e.get("queueType") == "RANKED_SOLO_5x5"), {})
@@ -319,6 +327,10 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"Configuration : {exc}", file=sys.stderr)
         return 2
+    except BackupError as exc:
+        print(f"{exc}\nImport annulé : la base n'a pas été modifiée. Pour importer sans copie : --no-backup.",
+              file=sys.stderr)
+        return 1
     except ImportBusy as exc:
         print(exc, file=sys.stderr)
         return 1

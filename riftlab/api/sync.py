@@ -7,7 +7,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from riftlab import db, import_lock, settings_store
+from riftlab import backup, db, import_lock, settings_store
 from riftlab.config import ConfigError, load_settings
 from riftlab.features import rebuild_features
 from riftlab.ingest import RAW_DIR, ingest
@@ -109,6 +109,7 @@ class SyncJob:
         conn = db.connect(self._db_path)
         try:
             with import_lock.import_lock("synchro de l'appli"):
+                backup.backup_database(self._db_path, "sync")  # no copy, no import
                 settings = load_settings()
                 prefs = self._prefs()
                 count = HISTORY.get(prefs["history"]) or SEASON_MAX_MATCHES
@@ -132,6 +133,8 @@ class SyncJob:
             retrained = _retrain(conn)
             settings_store.record_sync(self._prefs_path or settings_store.PREFS_FILE)
             self.state.update(status="done", message=f"{new} nouvelle(s) partie(s) importée(s).{retrained}")
+        except backup.BackupError as exc:
+            self.state.update(status="error", message=f"{exc} Synchro annulée : la base n'a pas été modifiée.")
         except (ConfigError, RiotAuthError, RiotApiError, import_lock.ImportBusy) as exc:
             self.state.update(status="error", message=str(exc))
         except Exception as exc:  # keep the server alive and tell the user

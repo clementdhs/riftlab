@@ -143,3 +143,30 @@ def test_settings_keep_auto_sync_and_last_sync(tmp_path):
                                  history="100", auto_sync=False, env_path=env, prefs_path=prefs)
     s = settings_store.public_settings(env, prefs)
     assert s["auto_sync"] is False and s["last_sync_at"] == NOW.isoformat()
+
+
+def test_sync_backs_up_the_database_first(job, tmp_path):
+    db.connect(tmp_path / "sync.db").close()  # existing database
+    assert job.start()
+    job.join(10)
+    assert job.state["status"] == "done", job.state["message"]
+    copies = list((tmp_path / "backups").glob("riftlab-*-sync.db"))
+    assert len(copies) == 1
+    conn = db.connect(copies[0])
+    assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 0  # taken before the import
+    conn.close()
+
+
+def test_failed_backup_cancels_the_sync(job, tmp_path, calls, monkeypatch):
+    from riftlab import backup
+
+    def broken(db_path, reason):
+        raise backup.BackupError("Sauvegarde de la base impossible (OSError : disque plein).")
+
+    monkeypatch.setattr(backup, "backup_database", broken)
+    assert job.start()
+    job.join(10)
+    assert job.state["status"] == "error"
+    assert "Synchro annulée" in job.state["message"]
+    assert calls == []  # no API call, nothing imported
+    assert import_lock.holder() is None

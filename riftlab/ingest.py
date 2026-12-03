@@ -195,10 +195,14 @@ class IngestSummary:
     downloaded: int = 0
 
 
-def fetch_match_ids(client: RiotClient, puuid: str, count: int, queue: int | None) -> list[str]:
+def fetch_match_ids(
+    client: RiotClient, puuid: str, count: int, queue: int | None, start_time: int | None = None
+) -> list[str]:
     ids: list[str] = []
     while len(ids) < count:
-        page = client.get_match_ids(puuid, queue=queue, start=len(ids), count=min(PAGE_SIZE, count - len(ids)))
+        page = client.get_match_ids(
+            puuid, queue=queue, start=len(ids), count=min(PAGE_SIZE, count - len(ids)), start_time=start_time
+        )
         ids.extend(page)
         if len(page) < PAGE_SIZE:
             break
@@ -214,9 +218,12 @@ def ingest(
     queue: int | None = QUEUE_RANKED_SOLO,
     raw_dir: Path = RAW_DIR,
     log: Callable[[str], None] = print,
+    start_time: int | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> IngestSummary:
+    """on_progress(done, total) is called before the first match and after each one."""
     summary = IngestSummary()
-    ids = fetch_match_ids(client, puuid, count, queue)
+    ids = fetch_match_ids(client, puuid, count, queue, start_time)
     summary.api_ids = len(ids)
 
     known = db.known_match_ids(conn)
@@ -224,8 +231,12 @@ def ingest(
     summary.already = len(ids) - len(todo)
     if todo:
         log(f"{len(todo)} partie(s) à importer (≈ {len(todo) * 2 * 1.2 / 60:.0f} min au maximum).")
+    if on_progress:
+        on_progress(0, len(todo))
 
     for i, match_id in enumerate(todo, start=1):
+        if on_progress and i > 1:
+            on_progress(i - 1, len(todo))
         try:
             match, got_match = load_or_fetch(raw_dir / "matches" / f"{match_id}.json", lambda: client.get_match(match_id))
             timeline, got_tl = load_or_fetch(
@@ -239,6 +250,8 @@ def ingest(
         db.insert_match(conn, parse_match(match, timeline))
         summary.new += 1
         log(f"[{i}/{len(todo)}] {match_id}")
+    if on_progress and todo:
+        on_progress(len(todo), len(todo))
     return summary
 
 

@@ -14,7 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-app = ["pandas>=3.0", "streamlit>=1.60"]
+app = ["fastapi>=0.120", "uvicorn>=0.40"]
 ml = ["pandas>=3.0", "scikit-learn>=1.8", "lightgbm>=4.7", "shap>=0.54"]
 
 [tool.setuptools.packages.find]

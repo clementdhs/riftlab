@@ -164,11 +164,20 @@ class RiotClient:
         return self.get(self.platform, f"/lol/league/v4/entries/by-puuid/{puuid}")
 
     def get_match_ids(
-        self, puuid: str, *, queue: int | None = QUEUE_RANKED_SOLO, start: int = 0, count: int = 100
+        self,
+        puuid: str,
+        *,
+        queue: int | None = QUEUE_RANKED_SOLO,
+        start: int = 0,
+        count: int = 100,
+        start_time: int | None = None,
     ) -> list[str]:
+        """start_time is in epoch seconds: only matches played after it are returned."""
         params: dict[str, Any] = {"start": start, "count": count}
         if queue is not None:
             params["queue"] = queue
+        if start_time is not None:
+            params["startTime"] = start_time
         return self.get(self.region, f"/lol/match/v5/matches/by-puuid/{puuid}/ids", params)
 
     def get_match(self, match_id: str) -> dict:

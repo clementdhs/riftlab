@@ -112,3 +112,14 @@ def test_early_game_stats_stop_at_15_minutes(raw):
     _, rows = features_for(*raw)
     f = rows[0]
     assert (f["kills_pre15"], f["kill_diff_15"], f["wards_pre15"], f["dragons_pre15"]) == (1, 13 - 7, 12, 1)
+
+
+def test_features_for_another_player_and_role_filter(raw):
+    conn, _ = features_for(*raw)
+    rows = compute_features(conn, "puuid-08", role="TOP")  # my lane opponent, team 200, lost
+    assert len(rows) == 1
+    f = rows[0]
+    assert (f["role"], f["win"]) == ("TOP", 0)
+    assert f["gold_diff_15"] == 6800 - 4467
+    assert f["xp_diff_10"] == 6012 - 4405
+    assert compute_features(conn, "puuid-08", role="BOTTOM") == []

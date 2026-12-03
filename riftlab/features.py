@@ -1,4 +1,7 @@
-"""Per-game stats for me: `python -m riftlab.features` rebuilds the features table.
+"""Per-game stats: `python -m riftlab.features` rebuilds the features table (my games).
+
+`compute_features` works for any player: ml.py also uses it, in memory, on the Platinum
+reference players' games.
 
 `--show N` prints my last N games (KDA, CS/min...) to compare with OP.GG.
 Values that cannot be computed (game shorter than 15 min, no lane opponent)
@@ -33,16 +36,16 @@ def _diff(mine: sqlite3.Row | None, theirs: sqlite3.Row | None, column: str) -> 
     return mine[column] - theirs[column]
 
 
-def compute_features(conn: sqlite3.Connection, puuid: str) -> list[dict]:
-    """One row per non-remake game of mine."""
+def compute_features(conn: sqlite3.Connection, puuid: str, role: str | None = None) -> list[dict]:
+    """One row per non-remake game of this player, oldest first; `role` keeps only games in that role."""
     games = conn.execute(
         """
         SELECT p.*, m.duration_s
         FROM participants p JOIN matches m USING (match_id)
-        WHERE p.puuid = ? AND m.is_remake = 0
+        WHERE p.puuid = :puuid AND m.is_remake = 0 AND (:role IS NULL OR p.role = :role)
         ORDER BY m.game_start
         """,
-        (puuid,),
+        {"puuid": puuid, "role": role},
     ).fetchall()
 
     rows = []

@@ -439,3 +439,62 @@ def test_costly_deaths_worst_first_with_zone_and_match(client, db_path, monkeypa
     assert isinstance(first["zone"], str) and first["zone"]
 
     assert client.get("/api/deaths/costly?role=JUNGLE").json()["deaths"] == []
+
+
+def test_champion_benchmark_compares_same_champion(tmp_path):
+    conn = db.connect(tmp_path / "bench.db")
+    db.insert_match(conn, parse_match(load_fixture("ranked_match.json"), load_fixture("ranked_timeline.json")))
+    db.upsert_player(conn, "puuid-05", "Mid#TEST", is_me=True)  # MIDDLE, team 100
+    db.upsert_player(conn, "puuid-07", "Ref#TEST", tier="PLATINUM", division="II", lp=10, ref_role="MIDDLE")
+    my_champ = conn.execute(
+        "SELECT champion FROM participants WHERE match_id = ? AND puuid = 'puuid-05'", (MATCH_ID,)
+    ).fetchone()[0]
+    rebuild_features(conn, "puuid-05")
+
+    # The reference mid plays another champion: no Platinum numbers for mine.
+    result = queries.champion_benchmark(conn, "puuid-05", "MIDDLE")
+    assert result["ref_players"] == 1
+    (row,) = result["champions"]
+    assert (row["champion"], row["my_games"], row["ref_games"]) == (my_champ, 1, 0)
+    assert row["my_low_sample"] and row["ref_low_sample"]
+    assert row["minutes"][0]["cs"]["ref"] is None and row["minutes"][0]["cs"]["diff"] is None
+    assert row["minutes"][0]["cs"]["me"] is not None
+
+    # Same champion on the reference side: averages and differences per minute.
+    conn.execute("UPDATE participants SET champion = ? WHERE puuid = 'puuid-07'", (my_champ,))
+    (row,) = queries.champion_benchmark(conn, "puuid-05", "MIDDLE")["champions"]
+    assert (row["my_games"], row["ref_games"]) == (1, 1)
+    assert [m["minute"] for m in row["minutes"]] == [10, 15]
+    for m in row["minutes"]:
+        for stat in ("cs", "gold", "level"):
+            mine, ref = (conn.execute(
+                f"SELECT {stat} FROM frames WHERE match_id = ? AND puuid = ? AND minute = ?",
+                (MATCH_ID, p, m["minute"]),
+            ).fetchone()[0] for p in ("puuid-05", "puuid-07"))
+            assert m[stat] == {"me": mine, "ref": ref, "diff": mine - ref}
+    conn.close()
+
+
+def test_champion_benchmark_route_flags_small_samples(client, db_path):
+    def copy_with_frames(new_id, **kwargs):
+        _copy_match(db_path, new_id, **kwargs)
+        conn = db.connect(db_path)
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(frames)")]
+        conn.execute(
+            f"INSERT INTO frames ({', '.join(cols)}) SELECT {', '.join('?' if c == 'match_id' else c for c in cols)} "
+            "FROM frames WHERE match_id = ?",
+            (new_id, MATCH_ID),
+        )
+        conn.commit()
+        conn.close()
+
+    for i in range(4):
+        copy_with_frames(f"EUW1_20000000{i}", start_shift=i + 1)
+    body = client.get("/api/champions/benchmark?role=TOP").json()
+    assert body["role"] == "TOP" and body["ref_players"] == 0
+    (row,) = body["champions"]
+    assert row["my_games"] == 5 and not row["my_low_sample"]
+    assert row["ref_games"] == 0 and row["ref_low_sample"]
+    # Flex games are left out, as in the role comparison.
+    copy_with_frames("EUW1_300000000", queue=440, start_shift=9)
+    assert client.get("/api/champions/benchmark?role=TOP").json()["champions"][0]["my_games"] == 5

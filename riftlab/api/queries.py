@@ -298,6 +298,62 @@ def benchmark(
     return {"tier": tier, "role": role, "ref_players": ref_players, "minutes": minutes}
 
 
+CHAMPION_REF_MIN_GAMES = 10  # below this many reference games on a champion, its average is flagged
+
+
+def _compare_minutes(mine: dict[int, dict], ref: dict[int, dict]) -> list[dict]:
+    minutes = []
+    for minute in BENCHMARK_MINUTES:
+        me_m, ref_m = mine.get(minute), ref.get(minute)
+        stats = {}
+        for stat in BENCHMARK_STATS:
+            a = me_m[stat] if me_m else None
+            b = ref_m[stat] if ref_m else None
+            stats[stat] = {"me": a, "ref": b, "diff": a - b if a is not None and b is not None else None}
+        minutes.append({"minute": minute, **stats})
+    return minutes
+
+
+def champion_benchmark(conn: sqlite3.Connection, puuid: str, role: str, tier: str = "PLATINUM") -> dict:
+    """Per champion I played in `role` (ranked solo/duo): me vs the reference players of `tier` on that champion."""
+    by_champion: dict[str, list[str]] = {}
+    for g in _selected_games(conn, puuid, "all", role):
+        if g["queue_id"] == 420:
+            by_champion.setdefault(g["champion"], []).append(g["match_id"])
+
+    ref_where = """p.role = ? AND m.queue_id = 420 AND p.puuid IN (
+        SELECT pl.puuid FROM players pl JOIN reference_roles r USING (puuid)
+        WHERE pl.is_me = 0 AND pl.tier = ? AND r.role = ?)"""
+    ref_players = conn.execute(
+        f"SELECT COUNT(DISTINCT p.puuid) FROM participants p JOIN matches m USING (match_id) WHERE {ref_where}",
+        [role, tier, role],
+    ).fetchone()[0]
+
+    champions = []
+    for champ, ids in by_champion.items():
+        mine = _frame_means(conn, f"p.puuid = ? AND p.match_id IN ({','.join('?' * len(ids))})", [puuid, *ids])
+        ref = _frame_means(conn, f"{ref_where} AND p.champion = ?", [role, tier, role, champ])
+        my_games = max((m["games"] for m in mine.values()), default=0)
+        ref_games = max((m["games"] for m in ref.values()), default=0)
+        champions.append({
+            "champion": champ,
+            "my_games": my_games,
+            "ref_games": ref_games,
+            "my_low_sample": my_games < CHAMPION_MIN_GAMES,
+            "ref_low_sample": ref_games < CHAMPION_REF_MIN_GAMES,
+            "minutes": _compare_minutes(mine, ref),
+        })
+    champions.sort(key=lambda c: (-c["my_games"], -c["ref_games"], c["champion"]))
+    return {
+        "tier": tier,
+        "role": role,
+        "ref_players": ref_players,
+        "min_games": CHAMPION_MIN_GAMES,
+        "ref_min_games": CHAMPION_REF_MIN_GAMES,
+        "champions": champions,
+    }
+
+
 def _deaths_map(conn: sqlite3.Connection, puuid: str, match_ids: list[str]) -> dict:
     grid = [[0] * GRID for _ in range(GRID)]
     if not match_ids:

@@ -94,6 +94,12 @@ def get_champions(role: str | None = None, conn: sqlite3.Connection = Depends(ge
     return queries.champions(conn, me["puuid"], role or None)
 
 
+@app.get("/api/champions/benchmark")
+def get_champion_benchmark(role: str | None = None, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+    me = _require_me(conn)
+    return queries.champion_benchmark(conn, me["puuid"], role or queries._main_role(conn))
+
+
 @app.get("/api/matches/{match_id}")
 def get_match(match_id: str, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
     me = _require_me(conn)

@@ -138,12 +138,19 @@ def connect(path: Path | str = DB_PATH, *, check_same_thread: bool = True) -> sq
 
 def _migrate(conn: sqlite3.Connection) -> None:
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(players)")}
-    if "ref_role" in columns:  # older schema: a single reference role per player
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version < 1:
         with conn:
-            conn.execute(
-                "INSERT OR IGNORE INTO reference_roles (puuid, role) "
-                "SELECT puuid, ref_role FROM players WHERE ref_role IS NOT NULL"
-            )
+            if "ref_role" in columns:  # older schema: a single reference role per player
+                conn.execute(
+                    "INSERT OR IGNORE INTO reference_roles (puuid, role) "
+                    "SELECT puuid, ref_role FROM players WHERE ref_role IS NOT NULL"
+                )
+            conn.execute("PRAGMA user_version = 1")
+    if "ref_role" in columns:
+        # Dropped once copied. A process still running older code may add it back: it is ignored then,
+        # never copied again (its values would be wrong).
+        with conn:
             conn.execute("ALTER TABLE players DROP COLUMN ref_role")
     feature_columns = {row["name"] for row in conn.execute("PRAGMA table_info(features)")}
     with conn:

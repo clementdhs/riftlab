@@ -280,6 +280,17 @@ def test_migration_moves_reference_role_to_its_own_table(tmp_path):
     assert roles == [("ref", "MIDDLE")]
     assert "ref_role" not in columns
 
+    # Older code still running adds the column back with wrong values: they are not copied again.
+    again = sqlite3.connect(path)
+    again.execute("ALTER TABLE players ADD COLUMN ref_role TEXT")
+    again.execute("UPDATE players SET ref_role = 'BOTTOM' WHERE puuid = 'ref'")
+    again.commit()
+    again.close()
+    conn = db.connect(path)
+    roles = [tuple(r) for r in conn.execute("SELECT puuid, role FROM reference_roles")]
+    conn.close()
+    assert roles == [("ref", "MIDDLE")]
+
 
 def test_reference_player_can_serve_two_roles(tmp_path):
     conn = db.connect(tmp_path / "bench.db")

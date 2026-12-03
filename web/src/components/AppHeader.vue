@@ -1,0 +1,44 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import SyncButton from './SyncButton.vue'
+
+const route = useRoute()
+const links = [
+  { to: '/', label: 'Tableau de bord', active: (name: unknown) => name === 'dashboard' },
+  { to: '/', label: 'Parties', active: (name: unknown) => name === 'match' },
+  { to: '/cle-api', label: 'Clé API', active: (name: unknown) => name === 'settings' },
+]
+const current = computed(() => route.name)
+</script>
+
+<template>
+  <header class="flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-center gap-8">
+      <RouterLink to="/" class="font-display text-xl font-bold tracking-tight !text-text">
+        Rift<span class="text-accent">Lab</span>
+      </RouterLink>
+      <nav aria-label="Navigation principale" class="flex flex-wrap gap-[22px]">
+        <RouterLink
+          v-for="link in links.slice(0, 2)"
+          :key="link.label"
+          :to="link.to"
+          :class="link.active(current) && 'font-semibold !text-text'"
+          :aria-current="link.active(current) ? 'page' : undefined"
+        >
+          {{ link.label }}
+        </RouterLink>
+        <span class="cursor-not-allowed text-muted/50" title="Bientôt">Champions</span>
+        <span class="cursor-not-allowed text-muted/50" title="Arrive à l'étape 6">Analyses ML</span>
+        <RouterLink
+          :to="links[2]!.to"
+          :class="links[2]!.active(current) && 'font-semibold !text-text'"
+          :aria-current="links[2]!.active(current) ? 'page' : undefined"
+        >
+          {{ links[2]!.label }}
+        </RouterLink>
+      </nav>
+    </div>
+    <SyncButton v-if="current !== 'settings'" />
+  </header>
+</template>

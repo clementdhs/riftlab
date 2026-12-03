@@ -313,6 +313,43 @@ export interface CostlyDeaths {
   model: boolean
 }
 
+export interface WeekLossType {
+  name: string
+  advice: string
+  count: number
+}
+
+export interface WeekSummary {
+  label: string
+  start: number
+  end: number
+  games: number
+  wins: number
+  winrate: number | null
+  role_games: number
+  losses: { types: WeekLossType[]; top: WeekLossType | null; unclassified: number }
+}
+
+export interface WeekStat {
+  key: string
+  label: string
+  better: 'high' | 'low'
+  digits: number
+  current: number | null
+  previous: number | null
+  diff: number | null
+  threshold: number | null
+  verdict: 'better' | 'worse' | 'stable' | 'unknown'
+}
+
+export interface WeekReport {
+  weeks: [WeekSummary, WeekSummary]
+  stats: WeekStat[]
+  enough: boolean
+  min_games: number
+  loss_types_available: boolean
+}
+
 export interface MlState {
   run: MlRun | null
   min_games: number
@@ -396,6 +433,7 @@ export const api = {
   startSync: () => request<SyncState>('/sync', { method: 'POST' }),
   winCurve: (id: string) => request<WinCurve>(`/matches/${encodeURIComponent(id)}/win-curve`),
   costlyDeaths: () => request<CostlyDeaths>('/deaths/costly?limit=10'),
+  week: () => request<WeekReport>('/week'),
   ml: () => request<MlState>('/ml'),
   trainMl: () => request<MlState>('/ml/train', { method: 'POST' }),
   syncStatus: () => request<SyncState>('/sync/status'),

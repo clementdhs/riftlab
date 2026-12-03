@@ -79,11 +79,27 @@ CREATE TABLE IF NOT EXISTS events (
     PRIMARY KEY (match_id, event_idx)
 );
 
+-- Derived table: rebuilt by features.py, never edited by hand.
+CREATE TABLE IF NOT EXISTS features (
+    match_id            TEXT PRIMARY KEY REFERENCES matches(match_id) ON DELETE CASCADE,
+    role                TEXT,
+    champion            TEXT NOT NULL,
+    cs_at_10            INTEGER,
+    cs_at_15            INTEGER,
+    gold_diff_15        INTEGER,           -- me minus lane opponent
+    xp_diff_10          INTEGER,           -- me minus lane opponent
+    deaths_pre15        INTEGER NOT NULL,
+    vision_per_min      REAL NOT NULL,     -- whole game
+    kill_participation  REAL,              -- whole game
+    dragons_team        INTEGER NOT NULL,  -- whole game, Elder included
+    win                 INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_participants_puuid ON participants(puuid);
 CREATE INDEX IF NOT EXISTS idx_events_type ON events(match_id, type);
 """
 
-DATA_TABLES = ("events", "frames", "participants", "matches")
+DATA_TABLES = ("features", "events", "frames", "participants", "matches")
 
 
 def connect(path: Path | str = DB_PATH) -> sqlite3.Connection:
@@ -143,6 +159,11 @@ def upsert_player(
             """,
             (puuid, riot_id, tier, division, lp, int(is_me), datetime.now(UTC).isoformat(timespec="seconds")),
         )
+
+
+def my_puuid(conn: sqlite3.Connection) -> str | None:
+    row = conn.execute("SELECT puuid FROM players WHERE is_me = 1 LIMIT 1").fetchone()
+    return row[0] if row else None
 
 
 def count_my_matches(conn: sqlite3.Connection, puuid: str, queue_id: int | None = None) -> int:

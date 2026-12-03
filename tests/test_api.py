@@ -45,7 +45,7 @@ def files(tmp_path, monkeypatch):
 @pytest.fixture
 def client(db_path):
     def conn_override():
-        conn = db.connect(db_path)
+        conn = db.connect(db_path, check_same_thread=False)
         try:
             yield conn
         finally:

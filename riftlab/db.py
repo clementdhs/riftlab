@@ -102,10 +102,12 @@ CREATE INDEX IF NOT EXISTS idx_events_type ON events(match_id, type);
 DATA_TABLES = ("features", "events", "frames", "participants", "matches")
 
 
-def connect(path: Path | str = DB_PATH) -> sqlite3.Connection:
+def connect(path: Path | str = DB_PATH, *, check_same_thread: bool = True) -> sqlite3.Connection:
+    """check_same_thread=False is for the API, where FastAPI may open and close a
+    request's connection in different worker threads (never shared between requests)."""
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, check_same_thread=check_same_thread)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)

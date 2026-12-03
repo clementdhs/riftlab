@@ -29,7 +29,7 @@ app.state.sync = SyncJob()
 
 
 def get_conn() -> Iterator[sqlite3.Connection]:
-    conn = db.connect()
+    conn = db.connect(check_same_thread=False)
     try:
         yield conn
     finally:

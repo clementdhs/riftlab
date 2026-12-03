@@ -76,6 +76,17 @@ def test_league_entries_use_platform_host(fake_time):
     assert len(entries) == 2
 
 
+def test_league_page_uses_platform_host_and_page(fake_time):
+    def handler(request: httpx.Request):
+        assert request.url.host == "euw1.api.riotgames.com"
+        assert request.url.path == "/lol/league/v4/entries/RANKED_SOLO_5x5/PLATINUM/II"
+        assert dict(request.url.params) == {"page": "3"}
+        return httpx.Response(200, json=load_fixture("league_entries.json"))
+
+    with make_client(handler, fake_time) as client:
+        assert len(client.get_league_page("PLATINUM", "II", page=3)) == 2
+
+
 def test_match_ids_query_params(fake_time):
     def handler(request: httpx.Request):
         assert request.url.host == "europe.api.riotgames.com"

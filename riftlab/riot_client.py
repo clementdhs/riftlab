@@ -163,6 +163,10 @@ class RiotClient:
     def get_league_entries(self, puuid: str) -> list[dict]:
         return self.get(self.platform, f"/lol/league/v4/entries/by-puuid/{puuid}")
 
+    def get_league_page(self, tier: str, division: str, page: int = 1, queue: str = "RANKED_SOLO_5x5") -> list[dict]:
+        """One page (up to 205 entries) of the players in a tier and division."""
+        return self.get(self.platform, f"/lol/league/v4/entries/{queue}/{tier}/{division}", {"page": page})
+
     def get_match_ids(
         self,
         puuid: str,

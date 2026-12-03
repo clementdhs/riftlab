@@ -387,6 +387,46 @@ def _deaths_map(conn: sqlite3.Connection, puuid: str, match_ids: list[str]) -> d
     return {"grid": grid, "total": len(deaths), "hotspot": hotspot}
 
 
+# --- lane phase map -----------------------------------------------------------------
+
+LANE_PHASE_MINUTES = 15
+# Real wards only: UNDEFINED and Teemo mushrooms are not vision I placed.
+WARD_TYPES = {"YELLOW_TRINKET": "Totem", "SIGHT_WARD": "Balise", "CONTROL_WARD": "Balise de contrôle",
+              "BLUE_TRINKET": "Altération"}
+
+
+def lane_phase(conn: sqlite3.Connection, puuid: str, match_id: str) -> dict:
+    """My minute-by-minute positions, deaths and wards over the first 15 minutes.
+
+    Riot gives no position for wards, so they come back as times only."""
+    track = [
+        {"minute": r["minute"], "x": r["x"], "y": r["y"]}
+        for r in conn.execute(
+            "SELECT minute, x, y FROM frames WHERE match_id = ? AND puuid = ? AND minute <= ? "
+            "AND x IS NOT NULL AND y IS NOT NULL ORDER BY minute",
+            (match_id, puuid, LANE_PHASE_MINUTES),
+        )
+    ]
+    deaths = [
+        {"minute": round(r["timestamp_ms"] / 60_000, 2), "x": r["x"], "y": r["y"], "zone": map_zone(r["x"], r["y"])}
+        for r in conn.execute(
+            "SELECT timestamp_ms, x, y FROM events WHERE match_id = ? AND type = 'CHAMPION_KILL' "
+            "AND victim_puuid = ? AND timestamp_ms < ? ORDER BY timestamp_ms",
+            (match_id, puuid, EARLY_MS),
+        )
+    ]
+    marks = ",".join("?" * len(WARD_TYPES))
+    wards = [
+        {"minute": round(r["timestamp_ms"] / 60_000, 2), "type": r["detail"], "label": WARD_TYPES[r["detail"]]}
+        for r in conn.execute(
+            f"SELECT timestamp_ms, detail FROM events WHERE match_id = ? AND type = 'WARD_PLACED' "
+            f"AND killer_puuid = ? AND timestamp_ms < ? AND detail IN ({marks}) ORDER BY timestamp_ms",
+            (match_id, puuid, EARLY_MS, *WARD_TYPES),
+        )
+    ]
+    return {"minutes": LANE_PHASE_MINUTES, "map_size": MAP_SIZE, "track": track, "deaths": deaths, "wards": wards}
+
+
 # --- match detail -------------------------------------------------------------------
 
 
@@ -513,6 +553,7 @@ def match_detail(conn: sqlite3.Connection, puuid: str, match_id: str) -> dict | 
         "my_deaths": my_deaths,
         "moments": moments,
         "versus": versus,
+        "lane_phase": lane_phase(conn, puuid, match_id),
     }
 
 

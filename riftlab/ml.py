@@ -264,6 +264,8 @@ def loss_types(frame: pd.DataFrame) -> list[dict]:
             "advice": advice,
             "count": int(len(group)),
             "share": len(group) / len(lost),
+            # Lets the weekly report tell each recent loss's type without refitting KMeans.
+            "match_ids": [str(m) for m in losses["match_id"].to_numpy()[labels == k]],
             "profile": [
                 {"feature": c, "label": FEATURES[c]["label"], "value": float(group[c].mean()),
                  "my_mean": float(mean[c]), "behind": float(behind[c])}

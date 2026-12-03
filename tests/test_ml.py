@@ -69,6 +69,9 @@ def test_loss_types_cover_every_loss():
     assert sum(t["count"] for t in types) == losses
     assert sum(t["share"] for t in types) == pytest.approx(1)
     assert all(t["name"] and t["advice"] and len(t["profile"]) == 3 for t in types)
+    ids = [m for t in types for m in t["match_ids"]]
+    assert len(ids) == len(set(ids)) == losses
+    assert all(t["count"] == len(t["match_ids"]) for t in types)
 
 
 def test_simulator_grid():

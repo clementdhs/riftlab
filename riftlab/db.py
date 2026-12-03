@@ -93,14 +93,28 @@ CREATE TABLE IF NOT EXISTS features (
     vision_per_min      REAL NOT NULL,     -- whole game
     kill_participation  REAL,              -- whole game
     dragons_team        INTEGER NOT NULL,  -- whole game, Elder included
-    win                 INTEGER NOT NULL
+    win                 INTEGER NOT NULL,
+    -- Before 15:00 only (the ML model must not see end-of-game stats):
+    kills_pre15         INTEGER,
+    kill_diff_15        INTEGER,           -- my team's kills minus the enemy team's
+    wards_pre15         INTEGER,
+    dragons_pre15       INTEGER
+);
+
+-- One row per training of the win model (ml.py); `result` is the JSON shown on screen.
+CREATE TABLE IF NOT EXISTS ml_runs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    trained_at  TEXT NOT NULL,
+    n_games     INTEGER NOT NULL,
+    result      TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_participants_puuid ON participants(puuid);
 CREATE INDEX IF NOT EXISTS idx_events_type ON events(match_id, type);
 """
 
-DATA_TABLES = ("features", "events", "frames", "participants", "matches")
+EARLY_FEATURE_COLUMNS = ("kills_pre15", "kill_diff_15", "wards_pre15", "dragons_pre15")
+DATA_TABLES = ("features","events", "frames", "participants", "matches")
 
 
 def connect(path: Path | str = DB_PATH, *, check_same_thread: bool = True) -> sqlite3.Connection:
@@ -123,6 +137,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE players ADD COLUMN ref_role TEXT")
             # Reference players imported before this column existed were all mid players.
             conn.execute("UPDATE players SET ref_role = 'MIDDLE' WHERE is_me = 0 AND tier IS NOT NULL")
+    feature_columns = {row["name"] for row in conn.execute("PRAGMA table_info(features)")}
+    with conn:
+        for column in EARLY_FEATURE_COLUMNS:
+            if column not in feature_columns:
+                # Empty until `python -m riftlab.features` rebuilds the table.
+                conn.execute(f"ALTER TABLE features ADD COLUMN {column} INTEGER")
 
 
 def known_match_ids(conn: sqlite3.Connection) -> set[str]:

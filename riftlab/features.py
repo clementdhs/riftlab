@@ -65,6 +65,7 @@ def compute_features(conn: sqlite3.Connection, puuid: str) -> list[dict]:
             "AND team_id = ? AND detail LIKE '%DRAGON'",
             (match_id, g["team_id"]),
         ).fetchone()[0]
+        early = _early_game(conn, match_id, puuid, g["team_id"])
 
         rows.append(
             {
@@ -79,10 +80,32 @@ def compute_features(conn: sqlite3.Connection, puuid: str) -> list[dict]:
                 "vision_per_min": g["vision_score"] / (g["duration_s"] / 60),
                 "kill_participation": (g["kills"] + g["assists"]) / team_kills if team_kills else None,
                 "dragons_team": dragons,
+                **early,
                 "win": g["win"],
             }
         )
     return rows
+
+
+def _early_game(conn: sqlite3.Connection, match_id: str, puuid: str, team_id: int) -> dict:
+    """Stats measured before 15:00 only, so the ML model never sees the outcome.
+
+    Assists are not stored in `events`, so kill participation before 15 min cannot
+    be computed; my kills and the team kill difference stand in for it.
+    """
+    row = conn.execute(
+        """
+        SELECT
+            SUM(type = 'CHAMPION_KILL' AND killer_puuid = :me),
+            SUM(type = 'CHAMPION_KILL' AND team_id = :team) - SUM(type = 'CHAMPION_KILL' AND team_id = 300 - :team),
+            SUM(type = 'WARD_PLACED' AND killer_puuid = :me),
+            SUM(type = 'ELITE_MONSTER_KILL' AND team_id = :team AND detail LIKE '%DRAGON')
+        FROM events WHERE match_id = :match AND timestamp_ms < :limit
+        """,
+        {"me": puuid, "team": team_id, "match": match_id, "limit": EARLY_GAME_MIN * MS_PER_MIN},
+    ).fetchone()
+    kills, kill_diff, wards, dragons = (value or 0 for value in row)
+    return {"kills_pre15": kills, "kill_diff_15": kill_diff, "wards_pre15": wards, "dragons_pre15": dragons}
 
 
 def rebuild_features(conn: sqlite3.Connection, puuid: str) -> int:

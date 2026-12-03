@@ -103,3 +103,12 @@ def test_last_games_display(raw):
     assert len(lines) == 2  # header + 1 game
     assert "DrMundo" in lines[1] and "Victoire" in lines[1]
     assert "2/4/0" in lines[1] and " 0.50 " in lines[1] and "6.2" in lines[1]
+
+
+def test_early_game_stats_stop_at_15_minutes(raw):
+    # Hand-counted in the fixture, events before 900 000 ms only:
+    # my kills 1 ; team 100 kills 13 vs team 200 kills 7 ; my wards placed 12 ;
+    # dragons: Chemtech (team 200, 6:07) and Infernal (team 100, 13:08).
+    _, rows = features_for(*raw)
+    f = rows[0]
+    assert (f["kills_pre15"], f["kill_diff_15"], f["wards_pre15"], f["dragons_pre15"]) == (1, 13 - 7, 12, 1)

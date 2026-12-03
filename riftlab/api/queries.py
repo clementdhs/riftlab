@@ -1,0 +1,295 @@
+"""Read-only queries that build what each screen needs."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections import Counter
+
+from riftlab.features import cs_per_min
+from riftlab.settings_store import SEASON_START
+
+EARLY_MS = 15 * 60_000
+MAP_SIZE = 15_000  # Summoner's Rift coordinates go from 0 to ~14 900
+GRID = 8
+ROLE_LABELS = {"TOP": "Top", "JUNGLE": "Jungle", "MIDDLE": "Mid", "BOTTOM": "ADC", "UTILITY": "Support"}
+QUEUE_LABELS = {420: "Classée solo/duo", 440: "Classée flex"}
+OBJECTIVE_LABELS = {
+    "BARON_NASHOR": "Baron Nashor",
+    "RIFTHERALD": "Héraut de la Faille",
+    "ELDER_DRAGON": "Dragon ancestral",
+    "AIR_DRAGON": "Dragon des nuages",
+    "EARTH_DRAGON": "Dragon de la montagne",
+    "FIRE_DRAGON": "Dragon infernal",
+    "WATER_DRAGON": "Dragon de l'océan",
+    "HEXTECH_DRAGON": "Dragon hextech",
+    "CHEMTECH_DRAGON": "Dragon chimtech",
+}
+
+
+def map_zone(x: int | None, y: int | None) -> str:
+    """Rough zone of a point on Summoner's Rift (blue base bottom-left)."""
+    if x is None or y is None:
+        return "position inconnue"
+    if x < 3000 and y < 3000:
+        return "base bleue"
+    if x > 11900 and y > 11900:
+        return "base rouge"
+    if abs(x - y) < 1300:
+        return "lane du milieu"
+    if x < 2200 or y > 12700:
+        return "lane du haut"
+    if y < 2200 or x > 12700:
+        return "lane du bas"
+    if abs(x + y - 14900) < 1300:
+        return "rivière haute" if x < y else "rivière basse"
+    return "jungle bleue" if x + y < 14900 else "jungle rouge"
+
+
+def me(conn: sqlite3.Connection) -> dict | None:
+    player = conn.execute("SELECT * FROM players WHERE is_me = 1 LIMIT 1").fetchone()
+    if player is None:
+        return None
+    role = conn.execute(
+        "SELECT role, COUNT(*) n FROM features WHERE role IS NOT NULL GROUP BY role ORDER BY n DESC LIMIT 1"
+    ).fetchone()
+    roles = conn.execute(
+        "SELECT role, COUNT(*) n FROM features WHERE role IS NOT NULL GROUP BY role ORDER BY n DESC"
+    ).fetchall()
+    return {
+        "puuid": player["puuid"],
+        "riot_id": player["riot_id"],
+        "tier": player["tier"],
+        "division": player["division"],
+        "lp": player["lp"],
+        "main_role": ROLE_LABELS.get(role["role"]) if role else None,
+        "roles": [{"value": r["role"], "label": ROLE_LABELS.get(r["role"], r["role"]), "games": r["n"]} for r in roles],
+    }
+
+
+def _selected_games(conn: sqlite3.Connection, puuid: str, period: str, role: str | None) -> list[sqlite3.Row]:
+    sql = """
+        SELECT f.*, m.game_start, m.duration_s, m.queue_id,
+               p.kills, p.deaths, p.assists, p.cs_total
+        FROM features f
+        JOIN matches m USING (match_id)
+        JOIN participants p ON p.match_id = f.match_id AND p.puuid = ?
+        WHERE 1 = 1
+    """
+    params: list = [puuid]
+    if role:
+        sql += " AND f.role = ?"
+        params.append(role)
+    if period == "season":
+        sql += " AND m.game_start >= ?"
+        params.append(int(SEASON_START.timestamp() * 1000))
+    sql += " ORDER BY m.game_start DESC"
+    if period in ("20", "50"):
+        sql += " LIMIT ?"
+        params.append(int(period))
+    return conn.execute(sql, params).fetchall()
+
+
+def _mean(values: list[float | int | None]) -> float | None:
+    present = [v for v in values if v is not None]
+    return sum(present) / len(present) if present else None
+
+
+def dashboard(conn: sqlite3.Connection, puuid: str, period: str = "20", role: str | None = None) -> dict:
+    games = _selected_games(conn, puuid, period, role)
+    wins = sum(g["win"] for g in games)
+
+    curve = [
+        {"match_id": g["match_id"], "game_start": g["game_start"],
+         "cs_per_min": round(cs_per_min(g["cs_total"], g["duration_s"]), 2)}
+        for g in reversed(games[:20])
+    ]
+    recent = [
+        {
+            "match_id": g["match_id"],
+            "champion": g["champion"],
+            "role": ROLE_LABELS.get(g["role"], g["role"]),
+            "win": bool(g["win"]),
+            "kills": g["kills"], "deaths": g["deaths"], "assists": g["assists"],
+            "cs_per_min": round(cs_per_min(g["cs_total"], g["duration_s"]), 2),
+            "gold_diff_15": g["gold_diff_15"],
+            "duration_s": g["duration_s"],
+            "game_start": g["game_start"],
+        }
+        for g in games[:5]
+    ]
+    return {
+        "games": len(games),
+        "kpis": {
+            "wins": wins,
+            "losses": len(games) - wins,
+            "winrate": wins / len(games) if games else None,
+            "cs_per_min": _mean([cs_per_min(g["cs_total"], g["duration_s"]) for g in games]),
+            "gold_diff_15": _mean([g["gold_diff_15"] for g in games]),
+            "deaths_pre15": _mean([g["deaths_pre15"] for g in games]),
+        },
+        "cs_curve": curve,
+        "recent": recent,
+        "deaths_map": _deaths_map(conn, puuid, [g["match_id"] for g in games]),
+    }
+
+
+def _deaths_map(conn: sqlite3.Connection, puuid: str, match_ids: list[str]) -> dict:
+    grid = [[0] * GRID for _ in range(GRID)]
+    if not match_ids:
+        return {"grid": grid, "total": 0, "hotspot": None}
+    marks = ",".join("?" * len(match_ids))
+    deaths = conn.execute(
+        f"SELECT timestamp_ms, x, y FROM events WHERE type = 'CHAMPION_KILL' AND victim_puuid = ? "
+        f"AND timestamp_ms < ? AND match_id IN ({marks})",
+        [puuid, EARLY_MS, *match_ids],
+    ).fetchall()
+
+    zones: Counter[str] = Counter()
+    minutes: dict[str, list[float]] = {}
+    for d in deaths:
+        if d["x"] is None or d["y"] is None:
+            continue
+        col = min(GRID - 1, max(0, d["x"] * GRID // MAP_SIZE))
+        row = min(GRID - 1, max(0, GRID - 1 - d["y"] * GRID // MAP_SIZE))  # row 0 = top of the map
+        grid[row][col] += 1
+        zone = map_zone(d["x"], d["y"])
+        zones[zone] += 1
+        minutes.setdefault(zone, []).append(d["timestamp_ms"] / 60_000)
+
+    hotspot = None
+    if zones:
+        zone, count = zones.most_common(1)[0]
+        times = sorted(minutes[zone])
+        # Middle half of the deaths in that zone, so one outlier does not stretch the range.
+        hotspot = {"zone": zone, "count": count,
+                   "from_min": int(times[len(times) // 4]), "to_min": int(times[(3 * len(times)) // 4]) + 1}
+    return {"grid": grid, "total": len(deaths), "hotspot": hotspot}
+
+
+# --- match detail -------------------------------------------------------------------
+
+
+def _frame(conn, match_id, puuid, minute):
+    if puuid is None:
+        return None
+    return conn.execute(
+        "SELECT gold, xp, level, cs FROM frames WHERE match_id = ? AND puuid = ? AND minute = ?",
+        (match_id, puuid, minute),
+    ).fetchone()
+
+
+def _kill_participation(conn, match_id, participant) -> float | None:
+    team_kills = conn.execute(
+        "SELECT SUM(kills) FROM participants WHERE match_id = ? AND team_id = ?",
+        (match_id, participant["team_id"]),
+    ).fetchone()[0]
+    return (participant["kills"] + participant["assists"]) / team_kills if team_kills else None
+
+
+def _versus_row(label, mine, theirs, higher_is_better=True, unit=""):
+    if mine is None or theirs is None or mine == theirs:
+        verdict = "neutral"
+    else:
+        verdict = "good" if (mine > theirs) == higher_is_better else "bad"
+    return {"label": label, "me": mine, "opp": theirs, "verdict": verdict, "unit": unit}
+
+
+def match_detail(conn: sqlite3.Connection, puuid: str, match_id: str) -> dict | None:
+    m = conn.execute("SELECT * FROM matches WHERE match_id = ?", (match_id,)).fetchone()
+    mine = conn.execute(
+        "SELECT * FROM participants WHERE match_id = ? AND puuid = ?", (match_id, puuid)
+    ).fetchone()
+    if m is None or mine is None:
+        return None
+    opp = None
+    if mine["opponent_puuid"]:
+        opp = conn.execute(
+            "SELECT * FROM participants WHERE match_id = ? AND puuid = ?", (match_id, mine["opponent_puuid"])
+        ).fetchone()
+    champions = {
+        r["puuid"]: r["champion"]
+        for r in conn.execute("SELECT puuid, champion FROM participants WHERE match_id = ?", (match_id,))
+    }
+    my_team = mine["team_id"]
+
+    # Team gold difference per minute (my team minus the enemy team).
+    gold_curve = [
+        {"minute": r["minute"], "diff": r["diff"]}
+        for r in conn.execute(
+            """
+            SELECT f.minute, SUM(CASE WHEN p.team_id = ? THEN f.gold ELSE -f.gold END) AS diff
+            FROM frames f JOIN participants p ON p.match_id = f.match_id AND p.puuid = f.puuid
+            WHERE f.match_id = ? GROUP BY f.minute ORDER BY f.minute
+            """,
+            (my_team, match_id),
+        )
+    ]
+
+    my_deaths = []
+    moments = []
+    for e in conn.execute(
+        """
+        SELECT * FROM events WHERE match_id = ? AND (
+            (type = 'CHAMPION_KILL' AND victim_puuid = ?)
+            OR (type = 'ELITE_MONSTER_KILL' AND detail != 'HORDE')
+        ) ORDER BY timestamp_ms
+        """,
+        (match_id, puuid),
+    ):
+        minute = e["timestamp_ms"] / 60_000
+        if e["type"] == "CHAMPION_KILL":
+            my_deaths.append({"minute": round(minute, 2), "x": e["x"], "y": e["y"]})
+            killer = champions.get(e["killer_puuid"])
+            moments.append({
+                "time_ms": e["timestamp_ms"], "kind": "bad",
+                "title": f"Mort — {map_zone(e['x'], e['y'])}",
+                "text": f"Tué par {killer}." if killer else "Tué par une tourelle ou un monstre.",
+            })
+        else:
+            ours = e["team_id"] == my_team
+            label = OBJECTIVE_LABELS.get(e["detail"], e["detail"] or "Objectif")
+            moments.append({
+                "time_ms": e["timestamp_ms"], "kind": "good" if ours else "bad",
+                "title": f"{label} {'pris par ton équipe' if ours else 'pris par l’équipe adverse'}",
+                "text": "",
+            })
+
+    me10, me15 = _frame(conn, match_id, puuid, 10), _frame(conn, match_id, puuid, 15)
+    opp_puuid = opp["puuid"] if opp else None
+    op10, op15 = _frame(conn, match_id, opp_puuid, 10), _frame(conn, match_id, opp_puuid, 15)
+    versus = []
+    if opp:
+        kp_me, kp_opp = _kill_participation(conn, match_id, mine), _kill_participation(conn, match_id, opp)
+        versus = [
+            _versus_row("CS à 10 min", me10 and me10["cs"], op10 and op10["cs"]),
+            _versus_row("Or à 15 min", me15 and me15["gold"], op15 and op15["gold"]),
+            _versus_row("Niveau à 10 min", me10 and me10["level"], op10 and op10["level"]),
+            _versus_row("Score de vision", mine["vision_score"], opp["vision_score"]),
+            _versus_row("Participation aux kills",
+                        round(kp_me * 100) if kp_me is not None else None,
+                        round(kp_opp * 100) if kp_opp is not None else None, unit="%"),
+            _versus_row("Dégâts aux champions", mine["damage_champs"], opp["damage_champs"]),
+        ]
+
+    return {
+        "match_id": match_id,
+        "queue": QUEUE_LABELS.get(m["queue_id"], f"File {m['queue_id']}"),
+        "game_start": m["game_start"],
+        "duration_s": m["duration_s"],
+        "is_remake": bool(m["is_remake"]),
+        "patch": m["patch"],
+        "champion": mine["champion"],
+        "role": ROLE_LABELS.get(mine["role"], mine["role"]),
+        "win": bool(mine["win"]),
+        "opponent": {"champion": opp["champion"], "riot_id": opp["riot_id"]} if opp else None,
+        "stats": {
+            "kills": mine["kills"], "deaths": mine["deaths"], "assists": mine["assists"],
+            "cs_per_min": round(cs_per_min(mine["cs_total"], m["duration_s"]), 2),
+            "vision_score": mine["vision_score"],
+            "damage_champs": mine["damage_champs"],
+        },
+        "gold_curve": gold_curve,
+        "my_deaths": my_deaths,
+        "moments": moments,
+        "versus": versus,
+    }

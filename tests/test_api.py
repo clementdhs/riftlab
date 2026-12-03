@@ -192,3 +192,38 @@ def test_sync_job_imports_and_reports(tmp_path, monkeypatch):
     assert conn.execute("SELECT COUNT(*) FROM features").fetchone()[0] == 1
     conn.close()
     assert (tmp_path / "raw" / "matches" / f"{MATCH_ID}.json").exists()
+
+
+def test_benchmark_compares_me_with_reference_mids(tmp_path):
+    conn = db.connect(tmp_path / "bench.db")
+    db.insert_match(conn, parse_match(load_fixture("ranked_match.json"), load_fixture("ranked_timeline.json")))
+    db.upsert_player(conn, "puuid-05", "Mid#TEST", is_me=True)  # MIDDLE, team 100
+    db.upsert_player(conn, "puuid-07", "Ref#TEST", tier="PLATINUM", division="II", lp=10)  # MIDDLE, team 200
+    db.upsert_player(conn, "puuid-08", "Top#TEST", tier="PLATINUM", division="I", lp=10)  # TOP: not counted
+    rebuild_features(conn, "puuid-05")
+
+    def frame(puuid, minute):
+        return conn.execute(
+            "SELECT cs, gold, level FROM frames WHERE match_id = ? AND puuid = ? AND minute = ?",
+            (MATCH_ID, puuid, minute),
+        ).fetchone()
+
+    result = queries.benchmark(conn, "puuid-05")
+    assert result["ref_players"] == 1
+    assert [m["minute"] for m in result["minutes"]] == [10, 15]
+    for m in result["minutes"]:
+        mine, ref = frame("puuid-05", m["minute"]), frame("puuid-07", m["minute"])
+        assert (m["my_games"], m["ref_games"]) == (1, 1)
+        for stat in ("cs", "gold", "level"):
+            assert m[stat]["me"] == mine[stat]
+            assert m[stat]["ref"] == ref[stat]
+            assert m[stat]["diff"] == mine[stat] - ref[stat]
+    conn.close()
+
+
+def test_benchmark_without_reference_players(db_path):
+    conn = db.connect(db_path)
+    result = queries.benchmark(conn, ME)  # ME plays TOP and there are no reference players
+    conn.close()
+    assert result["ref_players"] == 0
+    assert all(m["cs"] == {"me": None, "ref": None, "diff": None} for m in result["minutes"])

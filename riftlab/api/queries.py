@@ -130,7 +130,62 @@ def dashboard(conn: sqlite3.Connection, puuid: str, period: str = "20", role: st
         "cs_curve": curve,
         "recent": recent,
         "deaths_map": _deaths_map(conn, puuid, [g["match_id"] for g in games]),
+        "benchmark": benchmark(conn, puuid, period),
     }
+
+
+BENCHMARK_MINUTES = (10, 15)
+BENCHMARK_STATS = ("cs", "gold", "level")
+
+
+def _frame_means(conn: sqlite3.Connection, where: str, params: list) -> dict[int, dict]:
+    """Average cs / gold / level at each benchmark minute, over the (match, player) pairs selected by `where`."""
+    rows = conn.execute(
+        f"""
+        SELECT fr.minute, AVG(fr.cs) AS cs, AVG(fr.gold) AS gold, AVG(fr.level) AS level,
+               COUNT(*) AS games
+        FROM participants p
+        JOIN matches m USING (match_id)
+        JOIN frames fr ON fr.match_id = p.match_id AND fr.puuid = p.puuid
+        WHERE fr.minute IN ({",".join("?" * len(BENCHMARK_MINUTES))}) AND m.is_remake = 0 AND {where}
+        GROUP BY fr.minute
+        """,
+        [*BENCHMARK_MINUTES, *params],
+    ).fetchall()
+    return {r["minute"]: dict(r) for r in rows}
+
+
+def benchmark(
+    conn: sqlite3.Connection, puuid: str, period: str = "20", role: str = "MIDDLE", tier: str = "PLATINUM"
+) -> dict:
+    """Me vs the reference players of `tier`, at 10 and 15 min, in the same role and ranked solo/duo."""
+    my_ids = [g["match_id"] for g in _selected_games(conn, puuid, period, role) if g["queue_id"] == 420]
+    mine = _frame_means(
+        conn, f"p.puuid = ? AND p.match_id IN ({','.join('?' * len(my_ids)) or 'NULL'})", [puuid, *my_ids]
+    )
+    ref_where = """p.role = ? AND m.queue_id = 420 AND p.puuid IN (
+        SELECT puuid FROM players WHERE is_me = 0 AND tier = ?)"""
+    ref = _frame_means(conn, ref_where, [role, tier])
+    ref_players = conn.execute(
+        f"SELECT COUNT(DISTINCT p.puuid) FROM participants p JOIN matches m USING (match_id) WHERE {ref_where}",
+        [role, tier],
+    ).fetchone()[0]
+
+    minutes = []
+    for minute in BENCHMARK_MINUTES:
+        me_m, ref_m = mine.get(minute), ref.get(minute)
+        stats = {}
+        for stat in BENCHMARK_STATS:
+            a = me_m[stat] if me_m else None
+            b = ref_m[stat] if ref_m else None
+            stats[stat] = {"me": a, "ref": b, "diff": a - b if a is not None and b is not None else None}
+        minutes.append({
+            "minute": minute,
+            "my_games": me_m["games"] if me_m else 0,
+            "ref_games": ref_m["games"] if ref_m else 0,
+            **stats,
+        })
+    return {"tier": tier, "role": role, "ref_players": ref_players, "minutes": minutes}
 
 
 def _deaths_map(conn: sqlite3.Connection, puuid: str, match_ids: list[str]) -> dict:

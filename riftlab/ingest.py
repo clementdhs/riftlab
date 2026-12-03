@@ -17,6 +17,7 @@ from pathlib import Path
 
 from riftlab import db
 from riftlab.config import ConfigError, load_settings
+from riftlab.features import rebuild_features
 from riftlab.riot_client import (
     QUEUE_RANKED_SOLO,
     RiotApiError,
@@ -272,6 +273,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.rebuild:
             n = rebuild(conn)
             print(f"Base reconstruite depuis les JSON bruts : {n} partie(s).")
+            if (me := db.my_puuid(conn)) is not None:
+                print(f"Stats recalculées : {rebuild_features(conn, me)} partie(s).")
             return 0
 
         settings = load_settings()
@@ -286,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
             summary = ingest(client, conn, puuid, count=args.count, queue=args.queue)
 
         total = db.count_my_matches(conn, puuid, args.queue)
+        n_features = rebuild_features(conn, puuid)
         print()
         print(f"Parties renvoyées par l'API : {summary.api_ids}")
         print(f"Déjà en base                : {summary.already}")
@@ -294,6 +298,7 @@ def main(argv: list[str] | None = None) -> int:
         if summary.not_found:
             print(f"Introuvables (ignorées)     : {summary.not_found}")
         print(f"Total en base (file {args.queue})   : {total}")
+        print(f"Stats recalculées           : {n_features} partie(s), remakes exclus")
         return 0
     except ConfigError as exc:
         print(f"Configuration : {exc}", file=sys.stderr)

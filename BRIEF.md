@@ -6,7 +6,7 @@ Source : https://claude.ai/artifact/WsFZEZQiiyViHR7gBz8BBF (copie du 2026-12-03)
 
 RiftLab est une appli perso, en local, qui importe mes parties League of Legends via l'API officielle de Riot, calcule mes statistiques et utilise du machine learning pour me dire quoi travailler. Elle est pour moi seul : pas de comptes utilisateurs, pas de mise en ligne.
 
-- **Joueur** : Riot ID `TonPseudo#EUW` (à remplacer par le mien), serveur EUW, rôle principal mid.
+- **Joueur** : Riot ID `TonPseudo#EUW` (à remplacer par le mien), serveur EUW, rôle principal ADC, mid en second rôle (corrigé le 2026-12-03).
 - **But** : progresser en rang en repérant mes erreurs récurrentes (morts précoces, farm, vision) et en me comparant à des joueurs de rang supérieur.
 - **Priorité** : des données fiables d'abord, l'interface ensuite, le ML en dernier.
 
@@ -114,7 +114,7 @@ Six étapes dans l'ordre. On ne passe à la suivante que lorsque le critère de 
    - Fini quand : mes CS/min et mon KDA correspondent à ce qu'affiche OP.GG pour les mêmes parties.
 4. **Tableau de bord (FastAPI + Vue)** : écrans Tableau de bord, Détail d'une partie et Clé API (voir la section suivante).
    - Fini quand : l'API et le front lancés, la page affiche mes vraies données et un clic sur une partie ouvre son détail.
-5. **Comparaison avec un rang supérieur** : import de 20 à 30 joueurs Platine mid et de leurs 20 dernières parties, puis comparaison minute par minute (CS, or, niveau).
+5. **Comparaison avec un rang supérieur** : import de 20 à 30 joueurs Platine de mon rôle (ADC, puis mid) et de leurs 20 dernières parties, puis comparaison minute par minute (CS, or, niveau).
    - Fini quand : le tableau de bord affiche « moi vs moyenne Platine » à 10 et 15 min.
 6. **Machine learning** : modèle de victoire, explications SHAP, regroupement des défaites, simulateur « et si… » (voir la section ML).
    - Fini quand : l'écran Analyses ML montre les facteurs, la précision du modèle en validation croisée et les types de défaites.

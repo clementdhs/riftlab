@@ -8,6 +8,7 @@ export interface Me {
   division: string | null
   lp: number | null
   main_role: string | null
+  main_role_value: string | null
   roles: { value: string; label: string; games: number }[]
 }
 

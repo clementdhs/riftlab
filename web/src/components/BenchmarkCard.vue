@@ -6,7 +6,9 @@ import { num, signed } from '@/format'
 const props = defineProps<{ benchmark: Benchmark }>()
 
 const TIER_LABELS: Record<string, string> = { PLATINUM: 'Platine' }
-const ROLE_LABELS: Record<string, string> = { MIDDLE: 'mid' }
+const ROLE_LABELS: Record<string, string> = {
+  TOP: 'top', JUNGLE: 'jungle', MIDDLE: 'mid', BOTTOM: 'ADC', UTILITY: 'support',
+}
 
 const rows: { key: 'cs' | 'gold' | 'level'; label: string; digits: number }[] = [
   { key: 'cs', label: 'CS', digits: 1 },
@@ -16,6 +18,9 @@ const rows: { key: 'cs' | 'gold' | 'level'; label: string; digits: number }[] = 
 
 const tier = computed(() => TIER_LABELS[props.benchmark.tier] ?? props.benchmark.tier)
 const role = computed(() => ROLE_LABELS[props.benchmark.role] ?? props.benchmark.role)
+const command = computed(() =>
+  props.benchmark.role === 'BOTTOM' ? 'python -m riftlab.compare' : `python -m riftlab.compare --role ${props.benchmark.role}`,
+)
 const myGames = computed(() => Math.max(0, ...props.benchmark.minutes.map((m) => m.my_games)))
 const refGames = computed(() => Math.max(0, ...props.benchmark.minutes.map((m) => m.ref_games)))
 
@@ -28,7 +33,7 @@ function diffClass(stat: BenchmarkStat, digits: number): string {
 <template>
   <div class="card flex flex-col gap-3.5 p-5">
     <div>
-      <h2 class="card-title">Moi vs moyenne {{ tier }}</h2>
+      <h2 class="card-title">Moi vs moyenne {{ tier }} {{ role }}</h2>
       <p class="m-0 mt-1 text-xs text-muted">
         Parties {{ role }} en classée solo/duo · toi : {{ myGames }} partie(s) ·
         {{ tier }} : {{ benchmark.ref_players }} joueurs, {{ refGames }} parties
@@ -36,8 +41,8 @@ function diffClass(stat: BenchmarkStat, digits: number): string {
     </div>
 
     <p v-if="!benchmark.ref_players" class="m-0 rounded-lg border border-dashed border-line p-4 text-[13px] text-muted">
-      Aucun joueur de comparaison importé. Lance
-      <code class="text-text">python -m riftlab.compare</code> (40 minutes environ).
+      Aucun joueur {{ tier }} {{ role }} importé. Lance
+      <code class="text-text">{{ command }}</code> (40 minutes environ).
     </p>
     <p v-else-if="!myGames" class="m-0 text-[13px] text-muted">Aucune partie {{ role }} pour ce filtre.</p>
 

@@ -45,3 +45,14 @@ def test_goals_follow_the_queue_filter(client, db_path):
     goal = client.get("/api/goals").json()["goals"][0]
     assert goal["check"]["games"] == 2
     assert client.get("/api/goals", params={"queue": 440}).json()["goals"][0]["check"]["games"] == 1
+
+
+def test_win_model_uses_solo_and_flex_games():
+    from riftlab import ml
+    from tests.test_ml import make_db
+
+    conn = make_db(n=60)
+    conn.execute("UPDATE matches SET queue_id = 440 WHERE match_id IN ('EUW1_0', 'EUW1_1', 'EUW1_2')")
+    result = ml.train(conn)
+    assert result["n_games"] == 60
+    assert result["queues"] == {"420": 57, "440": 3}

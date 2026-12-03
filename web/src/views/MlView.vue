@@ -117,6 +117,7 @@ function profileValue(feature: string, value: number): string {
           <div class="card rounded-[10px] px-3.5 py-2.5">
             <div class="text-xs text-muted">Entraîné sur</div>
             <div class="font-semibold">{{ run.n_games }} parties</div>
+            <div v-if="run.queues?.['440']" class="text-xs text-muted">dont {{ run.queues['440'] }} en flex</div>
           </div>
           <div class="card rounded-[10px] px-3.5 py-2.5">
             <div class="text-xs text-muted">Précision (validation)</div>

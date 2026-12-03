@@ -265,6 +265,8 @@ export interface MlRun {
   n_games: number
   n_wins: number
   roles: Record<string, number>
+  /** Games per queue ("420" solo/duo, "440" flex); missing in runs saved before issue #8. */
+  queues?: Record<string, number>
   small_sample: boolean
   validation: MlValidation
   factors: MlFactor[]

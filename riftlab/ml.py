@@ -80,17 +80,19 @@ SIM_CS_STEP = 5
 
 
 def load_games(conn: sqlite3.Connection) -> pd.DataFrame:
-    """My ADC and mid games with early-game stats, oldest first (the order matters for validation)."""
+    """My ADC and mid games with early-game stats, oldest first (the order matters for validation).
+    Solo/duo and flex games together (issue #8): flex adds games and is played much the same way at 15 min."""
     rows = conn.execute(
         f"""
-        SELECT f.match_id, m.game_start, f.role, f.champion, f.win, {', '.join('f.' + c for c in COLUMNS)}
+        SELECT f.match_id, m.game_start, m.queue_id, f.role, f.champion, f.win, {', '.join('f.' + c for c in COLUMNS)}
         FROM features f JOIN matches m USING (match_id)
         WHERE f.kills_pre15 IS NOT NULL AND f.role IN ({', '.join('?' * len(ML_ROLES))})
         ORDER BY m.game_start
         """,
         ML_ROLES,
     ).fetchall()
-    frame = pd.DataFrame([dict(r) for r in rows], columns=["match_id", "game_start", "role", "champion", "win", *COLUMNS])
+    frame = pd.DataFrame([dict(r) for r in rows],
+                         columns=["match_id", "game_start", "queue_id", "role", "champion", "win", *COLUMNS])
     frame[COLUMNS] = frame[COLUMNS].astype(float)
     return frame
 
@@ -329,6 +331,7 @@ def train(conn: sqlite3.Connection) -> dict:
         "n_games": n,
         "n_wins": wins,
         "roles": frame["role"].fillna("?").value_counts().to_dict(),
+        "queues": {str(q): int(c) for q, c in frame["queue_id"].value_counts().sort_index().items()},
         "period": {"first": int(first), "last": int(last)},
         "small_sample": n < WARN_GAMES,
         "validation": cv,
@@ -369,7 +372,9 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         conn.close()
     cv = result["validation"]
-    print(f"{result['n_games']} parties ({result['n_wins']} victoires), {cv['tested']} testées dans l'ordre des dates.")
+    flex = result["queues"].get("440", 0)
+    print(f"{result['n_games']} parties ({result['n_wins']} victoires, dont {flex} en flex), "
+          f"{cv['tested']} testées dans l'ordre des dates.")
     print(f"Précision : {cv['accuracy']:.0%} (LightGBM {cv['lightgbm_accuracy']:.0%}, "
           f"modèle naïf {cv['baseline_accuracy']:.0%}).")
     for f in result["factors"][:5]:

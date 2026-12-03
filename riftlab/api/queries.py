@@ -400,7 +400,7 @@ def lane_phase(conn: sqlite3.Connection, puuid: str, match_id: str) -> dict:
 
     Riot gives no position for wards, so they come back as times only."""
     track = [
-        {"minute": r["minute"], "x": r["x"], "y": r["y"]}
+        {"minute": r["minute"], "x": r["x"], "y": r["y"], "zone": map_zone(r["x"], r["y"])}
         for r in conn.execute(
             "SELECT minute, x, y FROM frames WHERE match_id = ? AND puuid = ? AND minute <= ? "
             "AND x IS NOT NULL AND y IS NOT NULL ORDER BY minute",

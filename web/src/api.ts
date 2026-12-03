@@ -158,6 +158,16 @@ export interface MatchDetail {
   my_deaths: { minute: number; x: number | null; y: number | null }[]
   moments: { time_ms: number; kind: 'good' | 'bad'; title: string; text: string }[]
   versus: VersusRow[]
+  lane_phase: LanePhase
+}
+
+export interface LanePhase {
+  minutes: number
+  map_size: number
+  track: { minute: number; x: number; y: number; zone: string }[]
+  deaths: { minute: number; x: number | null; y: number | null; zone: string }[]
+  /** Riot gives no position for wards: only when they were placed. */
+  wards: { minute: number; type: string; label: string }[]
 }
 
 export interface Settings {

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed } from 'vue'
 import { api, type VersusRow } from '@/api'
 import GoldChart from '@/components/GoldChart.vue'
+import LaneMap from '@/components/LaneMap.vue'
 import WinChart from '@/components/WinChart.vue'
 import { champion, clock, minutes, num, percent, thousands, timeAgo } from '@/format'
 
@@ -94,6 +95,17 @@ const verdictClass = { good: 'text-accent', bad: 'text-loss', neutral: 'text-tex
       </template>
       <p v-else-if="win.isSuccess.value" class="m-0 mt-3 rounded-lg border border-dashed border-line p-4 text-[13px] text-muted">
         Modèle pas encore entraîné : clique sur « Réentraîner » dans <RouterLink to="/analyses">Analyses ML</RouterLink>.
+      </p>
+    </section>
+
+    <section class="card p-5">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="card-title">Ta phase de lane (0–{{ match.data.value.lane_phase.minutes }} min)</h2>
+        <span class="text-xs text-muted">Déplace le curseur pour suivre tes positions minute par minute</span>
+      </div>
+      <LaneMap v-if="match.data.value.lane_phase.track.length" :phase="match.data.value.lane_phase" />
+      <p v-else class="m-0 rounded-lg border border-dashed border-line p-4 text-[13px] text-muted">
+        Pas de positions enregistrées pour cette partie.
       </p>
     </section>
 

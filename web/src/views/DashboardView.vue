@@ -8,12 +8,15 @@ import FactorBars from '@/components/FactorBars.vue'
 import GoalsSection from '@/components/GoalsSection.vue'
 import KpiCard from '@/components/KpiCard.vue'
 import MatchRow from '@/components/MatchRow.vue'
-import WeeklyCard from '@/components/WeeklyCard.vue'
+import QueueFilter from '@/components/QueueFilter.vue'
 import WardsCard from '@/components/WardsCard.vue'
+import WeeklyCard from '@/components/WeeklyCard.vue'
 import { num, percent, rank, signed } from '@/format'
 
 const period = ref<Period>('20')
 const role = ref<string | null>(null)
+// null = every queue (solo/duo + flex); the Platinum comparison stays solo/duo.
+const queue = ref<number | null>(null)
 const periods: { value: Period; label: string }[] = [
   { value: '20', label: '20 parties' },
   { value: '50', label: '50 parties' },
@@ -23,15 +26,15 @@ const periods: { value: Period; label: string }[] = [
 const me = useQuery({ queryKey: ['me'], queryFn: api.me })
 const ml = useQuery({ queryKey: ['ml'], queryFn: api.ml })
 const dashboard = useQuery({
-  queryKey: computed(() => ['dashboard', period.value, role.value]),
-  queryFn: () => api.dashboard(period.value, role.value),
+  queryKey: computed(() => ['dashboard', period.value, role.value, queue.value]),
+  queryFn: () => api.dashboard(period.value, role.value, queue.value),
   enabled: computed(() => me.isSuccess.value),
   placeholderData: (previous) => previous,
 })
 // Same query as GoalsSection's (shared cache): the CS/min goal, if any, gives the KPI its note.
 const goals = useQuery({
-  queryKey: computed(() => ['goals', role.value]),
-  queryFn: () => api.goals(role.value),
+  queryKey: computed(() => ['goals', role.value, queue.value]),
+  queryFn: () => api.goals(role.value, queue.value),
   enabled: computed(() => me.isSuccess.value),
   placeholderData: (previous) => previous,
 })
@@ -75,6 +78,7 @@ const hotspot = computed(() => {
         </h1>
       </div>
       <div class="flex flex-wrap gap-2">
+        <QueueFilter v-model="queue" :queues="me.data.value.queues" />
         <div class="flex gap-2" role="group" aria-label="Rôle">
           <button
             v-for="r in [{ value: null, label: 'Tous les rôles' }, ...me.data.value.roles]"
@@ -113,7 +117,7 @@ const hotspot = computed(() => {
         <div class="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
           <WeeklyCard />
 
-          <GoalsSection :role="role" :roles="me.data.value.roles" />
+          <GoalsSection :role="role" :queue="queue" :roles="me.data.value.roles" />
 
           <BenchmarkCard :benchmark="dashboard.data.value.benchmark" />
 

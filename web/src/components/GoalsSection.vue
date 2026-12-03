@@ -6,12 +6,12 @@ import GoalChart from '@/components/GoalChart.vue'
 import GoalFields from '@/components/GoalFields.vue'
 import { num } from '@/format'
 
-const props = defineProps<{ role: string | null; roles: { value: string; label: string }[] }>()
+const props = defineProps<{ role: string | null; queue: number | null; roles: { value: string; label: string }[] }>()
 
 const queryClient = useQueryClient()
 const goals = useQuery({
-  queryKey: computed(() => ['goals', props.role]),
-  queryFn: () => api.goals(props.role),
+  queryKey: computed(() => ['goals', props.role, props.queue]),
+  queryFn: () => api.goals(props.role, props.queue),
   placeholderData: (previous) => previous,
 })
 

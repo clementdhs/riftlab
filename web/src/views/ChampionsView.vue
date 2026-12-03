@@ -3,16 +3,18 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { ApiError, api, type ChampionStats } from '@/api'
 import ChampionBenchmark from '@/components/ChampionBenchmark.vue'
+import QueueFilter from '@/components/QueueFilter.vue'
 import { champion, num, percent, signed } from '@/format'
 
 const me = useQuery({ queryKey: ['me'], queryFn: api.me })
 const role = ref<string | null>(null)
+const queue = ref<number | null>(null)
 // Matchups only make sense within one role: start on my main role.
 watch(() => me.data.value?.main_role_value, (main) => { if (main && role.value === null) role.value = main }, { immediate: true })
 
 const data = useQuery({
-  queryKey: computed(() => ['champions', role.value]),
-  queryFn: () => api.champions(role.value),
+  queryKey: computed(() => ['champions', role.value, queue.value]),
+  queryFn: () => api.champions(role.value, queue.value),
   enabled: computed(() => me.isSuccess.value),
   placeholderData: (previous) => previous,
 })
@@ -76,18 +78,21 @@ const goldClass = (v: number | null) => (v === null || Math.round(v) === 0 ? '' 
         <div class="text-[13px] text-muted">{{ data.data.value.games }} parties · {{ roleLabel }}</div>
         <h1 class="m-0 mt-1 font-display text-[34px] font-bold tracking-tight">Champions</h1>
       </div>
-      <div class="flex flex-wrap gap-2" role="group" aria-label="Rôle">
-        <button
-          v-for="r in [...me.data.value.roles, { value: null, label: 'Tous les rôles' }]"
-          :key="r.label"
-          type="button"
-          class="h-11 cursor-pointer rounded-lg border bg-transparent px-3.5 text-[13px] font-medium"
-          :class="role === r.value ? 'border-accent text-text' : 'border-line text-muted'"
-          :aria-pressed="role === r.value"
-          @click="role = r.value"
-        >
-          {{ r.label }}
-        </button>
+      <div class="flex flex-wrap gap-2">
+        <QueueFilter v-model="queue" :queues="me.data.value.queues" />
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Rôle">
+          <button
+            v-for="r in [...me.data.value.roles, { value: null, label: 'Tous les rôles' }]"
+            :key="r.label"
+            type="button"
+            class="h-11 cursor-pointer rounded-lg border bg-transparent px-3.5 text-[13px] font-medium"
+            :class="role === r.value ? 'border-accent text-text' : 'border-line text-muted'"
+            :aria-pressed="role === r.value"
+            @click="role = r.value"
+          >
+            {{ r.label }}
+          </button>
+        </div>
       </div>
     </section>
 

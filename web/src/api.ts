@@ -10,6 +10,8 @@ export interface Me {
   main_role: string | null
   main_role_value: string | null
   roles: { value: string; label: string; games: number }[]
+  /** Queues of my games (420 solo/duo, 440 flex), for the queue filters. */
+  queues: { value: number; label: string; games: number }[]
 }
 
 export interface RecentMatch {
@@ -409,10 +411,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
+/** Query string from the filters that are set (null and '' are left out). */
+function qs(params: Record<string, string | number | null>): string {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) if (v !== null && v !== '') q.set(k, String(v))
+  const s = q.toString()
+  return s ? `?${s}` : ''
+}
+
 export const api = {
   me: () => request<Me>('/me'),
-  dashboard: (period: Period, role: string | null) =>
-    request<Dashboard>(`/dashboard?period=${period}${role ? `&role=${encodeURIComponent(role)}` : ''}`),
+  dashboard: (period: Period, role: string | null, queue: number | null = null) =>
+    request<Dashboard>(`/dashboard${qs({ period, role, queue })}`),
   history: (f: HistoryFilters) => {
     const q = new URLSearchParams()
     if (f.champion) q.set('champion', f.champion)
@@ -420,8 +430,8 @@ export const api = {
     if (f.queue !== null) q.set('queue', String(f.queue))
     return request<History>(`/matches?${q}`)
   },
-  champions: (role: string | null) =>
-    request<Champions>(`/champions${role ? `?role=${encodeURIComponent(role)}` : ''}`),
+  champions: (role: string | null, queue: number | null = null) =>
+    request<Champions>(`/champions${qs({ role, queue })}`),
   wards: (period: Period, role: string | null) =>
     request<WardBenchmark>(`/wards?period=${period}${role ? `&role=${encodeURIComponent(role)}` : ''}`),
   championBenchmark: (role: string) =>
@@ -437,7 +447,7 @@ export const api = {
   ml: () => request<MlState>('/ml'),
   trainMl: () => request<MlState>('/ml/train', { method: 'POST' }),
   syncStatus: () => request<SyncState>('/sync/status'),
-  goals: (role: string | null) => request<Goals>(`/goals${role ? `?role=${encodeURIComponent(role)}` : ''}`),
+  goals: (role: string | null, queue: number | null = null) => request<Goals>(`/goals${qs({ role, queue })}`),
   createGoal: (body: GoalIn) => request<{ id: number }>('/goals', { method: 'POST', body: JSON.stringify(body) }),
   updateGoal: (id: number, body: GoalIn) =>
     request<{ id: number }>(`/goals/${id}`, { method: 'PUT', body: JSON.stringify(body) }),

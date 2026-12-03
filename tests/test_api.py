@@ -258,29 +258,37 @@ def test_main_role_prefers_adc_on_a_tie(tmp_path):
     conn.close()
 
 
-def test_migration_marks_existing_reference_players_as_mid(tmp_path):
+def test_migration_moves_reference_role_to_its_own_table(tmp_path):
     import sqlite3
 
     path = tmp_path / "old.db"
     old = sqlite3.connect(path)
     old.execute(
         "CREATE TABLE players (puuid TEXT PRIMARY KEY, riot_id TEXT, tier TEXT, division TEXT, lp INTEGER, "
-        "is_me INTEGER NOT NULL DEFAULT 0, updated_at TEXT)"
+        "is_me INTEGER NOT NULL DEFAULT 0, updated_at TEXT, ref_role TEXT)"
     )
     old.executemany(
-        "INSERT INTO players (puuid, tier, is_me) VALUES (?, ?, ?)",
-        [("me", "BRONZE", 1), ("ref", "PLATINUM", 0)],
+        "INSERT INTO players (puuid, tier, is_me, ref_role) VALUES (?, ?, ?, ?)",
+        [("me", "BRONZE", 1, None), ("ref", "PLATINUM", 0, "MIDDLE")],
     )
     old.commit()
     old.close()
     conn = db.connect(path)
-    rows = dict(conn.execute("SELECT puuid, ref_role FROM players").fetchall())
+    roles = [tuple(r) for r in conn.execute("SELECT puuid, role FROM reference_roles")]
+    columns = {r["name"] for r in conn.execute("PRAGMA table_info(players)")}
     conn.close()
-    assert rows == {"me": None, "ref": "MIDDLE"}
+    assert roles == [("ref", "MIDDLE")]
+    assert "ref_role" not in columns
 
 
-# --- ML -------------------------------------------------------------------------------
-
+def test_reference_player_can_serve_two_roles(tmp_path):
+    conn = db.connect(tmp_path / "bench.db")
+    db.insert_match(conn, parse_match(load_fixture("ranked_match.json"), load_fixture("ranked_timeline.json")))
+    db.upsert_player(conn, "puuid-05", "Mid#TEST", is_me=True)
+    db.upsert_player(conn, "puuid-07", "Ref#TEST", tier="PLATINUM", division="I", lp=0, ref_role="MIDDLE")
+    db.upsert_player(conn, "puuid-07", "Ref#TEST", tier="PLATINUM", division="I", lp=0, ref_role="BOTTOM")
+    assert queries.benchmark(conn, "puuid-05", role="MIDDLE")["ref_players"] == 1  # still a mid reference
+    conn.close()
 
 def test_ml_without_run(client):
     body = client.get("/api/ml").json()

@@ -113,6 +113,8 @@ def test_run_keeps_players_with_enough_role_games(raw, conn, tmp_path):
     assert summary.skipped == 1
     assert summary.role_games == 3
     assert not any("by-puuid/puuid-01" in c for c in api.calls)  # never import myself as a reference
-    row = conn.execute("SELECT tier, division, is_me, ref_role FROM players WHERE puuid = ?", (REF,)).fetchone()
-    assert tuple(row) == ("PLATINUM", "I", 0, "MIDDLE")
+    row = conn.execute("SELECT tier, division, is_me FROM players WHERE puuid = ?", (REF,)).fetchone()
+    assert tuple(row) == ("PLATINUM", "I", 0)
+    roles = conn.execute("SELECT role FROM reference_roles WHERE puuid = ?", (REF,)).fetchall()
+    assert [r[0] for r in roles] == ["MIDDLE"]
     assert conn.execute("SELECT COUNT(*) FROM players WHERE puuid = 'puuid-08'").fetchone()[0] == 0

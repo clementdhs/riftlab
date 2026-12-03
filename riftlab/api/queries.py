@@ -174,7 +174,8 @@ def benchmark(
         conn, f"p.puuid = ? AND p.match_id IN ({','.join('?' * len(my_ids)) or 'NULL'})", [puuid, *my_ids]
     )
     ref_where = """p.role = ? AND m.queue_id = 420 AND p.puuid IN (
-        SELECT puuid FROM players WHERE is_me = 0 AND tier = ? AND ref_role = ?)"""
+        SELECT pl.puuid FROM players pl JOIN reference_roles r USING (puuid)
+        WHERE pl.is_me = 0 AND pl.tier = ? AND r.role = ?)"""
     ref = _frame_means(conn, ref_where, [role, tier, role])
     ref_players = conn.execute(
         f"SELECT COUNT(DISTINCT p.puuid) FROM participants p JOIN matches m USING (match_id) WHERE {ref_where}",

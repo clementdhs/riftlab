@@ -20,8 +20,14 @@ CREATE TABLE IF NOT EXISTS players (
     division    TEXT,
     lp          INTEGER,
     is_me       INTEGER NOT NULL DEFAULT 0,
-    updated_at  TEXT,
-    ref_role    TEXT                       -- role a reference player was imported for (compare.py)
+    updated_at  TEXT
+);
+
+-- Roles a reference player was imported for (compare.py); one player can serve several roles.
+CREATE TABLE IF NOT EXISTS reference_roles (
+    puuid  TEXT NOT NULL REFERENCES players(puuid) ON DELETE CASCADE,
+    role   TEXT NOT NULL,                  -- teamPosition: TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY
+    PRIMARY KEY (puuid, role)
 );
 
 CREATE TABLE IF NOT EXISTS matches (
@@ -132,11 +138,13 @@ def connect(path: Path | str = DB_PATH, *, check_same_thread: bool = True) -> sq
 
 def _migrate(conn: sqlite3.Connection) -> None:
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(players)")}
-    if "ref_role" not in columns:
+    if "ref_role" in columns:  # older schema: a single reference role per player
         with conn:
-            conn.execute("ALTER TABLE players ADD COLUMN ref_role TEXT")
-            # Reference players imported before this column existed were all mid players.
-            conn.execute("UPDATE players SET ref_role = 'MIDDLE' WHERE is_me = 0 AND tier IS NOT NULL")
+            conn.execute(
+                "INSERT OR IGNORE INTO reference_roles (puuid, role) "
+                "SELECT puuid, ref_role FROM players WHERE ref_role IS NOT NULL"
+            )
+            conn.execute("ALTER TABLE players DROP COLUMN ref_role")
     feature_columns = {row["name"] for row in conn.execute("PRAGMA table_info(features)")}
     with conn:
         for column in EARLY_FEATURE_COLUMNS:
@@ -184,16 +192,17 @@ def upsert_player(
     with conn:
         conn.execute(
             """
-            INSERT INTO players (puuid, riot_id, tier, division, lp, is_me, updated_at, ref_role)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO players (puuid, riot_id, tier, division, lp, is_me, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(puuid) DO UPDATE SET
                 riot_id = excluded.riot_id, tier = excluded.tier, division = excluded.division,
                 lp = excluded.lp, is_me = MAX(players.is_me, excluded.is_me),
-                updated_at = excluded.updated_at, ref_role = COALESCE(excluded.ref_role, players.ref_role)
+                updated_at = excluded.updated_at
             """,
-            (puuid, riot_id, tier, division, lp, int(is_me), datetime.now(UTC).isoformat(timespec="seconds"),
-             ref_role),
+            (puuid, riot_id, tier, division, lp, int(is_me), datetime.now(UTC).isoformat(timespec="seconds")),
         )
+        if ref_role:  # adds a role, keeps the ones already recorded
+            conn.execute("INSERT OR IGNORE INTO reference_roles (puuid, role) VALUES (?, ?)", (puuid, ref_role))
 
 
 def my_puuid(conn: sqlite3.Connection) -> str | None:

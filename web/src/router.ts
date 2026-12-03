@@ -6,6 +6,7 @@ export const router = createRouter({
   routes: [
     { path: '/', name: 'dashboard', component: DashboardView },
     { path: '/parties/:id', name: 'match', component: () => import('./views/MatchView.vue'), props: true },
+    { path: '/analyses', name: 'ml', component: () => import('./views/MlView.vue') },
     { path: '/cle-api', name: 'settings', component: () => import('./views/SettingsView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

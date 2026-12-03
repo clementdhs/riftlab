@@ -132,6 +132,52 @@ export interface SyncState {
   finished_at: string | null
 }
 
+export interface MlFactor {
+  feature: string
+  label: string
+  importance: number // share of the total, 0..1
+  direction: 'win' | 'loss' // what a higher value does
+  unexpected: boolean
+}
+
+export interface LossType {
+  name: string
+  advice: string
+  count: number
+  share: number
+  profile: { feature: string; label: string; value: number; my_mean: number; behind: number }[]
+}
+
+export interface MlRun {
+  trained_at: string
+  model: string
+  n_games: number
+  n_wins: number
+  roles: Record<string, number>
+  small_sample: boolean
+  validation: {
+    tested: number
+    accuracy: number
+    lightgbm_accuracy: number
+    baseline_accuracy: number
+    folds: { train: number; test: number }[]
+  }
+  factors: MlFactor[]
+  simulator: {
+    deaths: number[]
+    cs: number[]
+    win_rate: number[][]
+    my_mean: { deaths_pre15: number; cs_at_15: number }
+  }
+  loss_types: LossType[]
+}
+
+export interface MlState {
+  run: MlRun | null
+  min_games: number
+  warn_games: number
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -169,5 +215,7 @@ export const api = {
   saveSettings: (body: SettingsIn) => request<Settings>('/settings', { method: 'PUT', body: JSON.stringify(body) }),
   testConnection: () => request<{ ok: boolean; message: string }>('/settings/test', { method: 'POST' }),
   startSync: () => request<SyncState>('/sync', { method: 'POST' }),
+  ml: () => request<MlState>('/ml'),
+  trainMl: () => request<MlState>('/ml/train', { method: 'POST' }),
   syncStatus: () => request<SyncState>('/sync/status'),
 }

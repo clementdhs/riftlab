@@ -8,6 +8,7 @@ const links = [
   { to: '/', label: 'Tableau de bord', active: (name: unknown) => name === 'dashboard' },
   { to: '/', label: 'Parties', active: (name: unknown) => name === 'match' },
   { to: '/cle-api', label: 'Clé API', active: (name: unknown) => name === 'settings' },
+  { to: '/analyses', label: 'Analyses ML', active: (name: unknown) => name === 'ml' },
 ]
 const current = computed(() => route.name)
 </script>
@@ -29,13 +30,14 @@ const current = computed(() => route.name)
           {{ link.label }}
         </RouterLink>
         <span class="cursor-not-allowed text-muted/50" title="Bientôt">Champions</span>
-        <span class="cursor-not-allowed text-muted/50" title="Arrive à l'étape 6">Analyses ML</span>
         <RouterLink
-          :to="links[2]!.to"
-          :class="links[2]!.active(current) && 'font-semibold !text-text'"
-          :aria-current="links[2]!.active(current) ? 'page' : undefined"
+          v-for="link in [links[3]!, links[2]!]"
+          :key="link.label"
+          :to="link.to"
+          :class="link.active(current) && 'font-semibold !text-text'"
+          :aria-current="link.active(current) ? 'page' : undefined"
         >
-          {{ links[2]!.label }}
+          {{ link.label }}
         </RouterLink>
       </nav>
     </div>

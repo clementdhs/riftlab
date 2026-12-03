@@ -5,6 +5,7 @@ import { ApiError, api, type Period } from '@/api'
 import BenchmarkCard from '@/components/BenchmarkCard.vue'
 import CsChart from '@/components/CsChart.vue'
 import DeathGrid from '@/components/DeathGrid.vue'
+import FactorBars from '@/components/FactorBars.vue'
 import KpiCard from '@/components/KpiCard.vue'
 import MatchRow from '@/components/MatchRow.vue'
 import { num, percent, rank, signed } from '@/format'
@@ -20,6 +21,7 @@ const periods: { value: Period; label: string }[] = [
 ]
 
 const me = useQuery({ queryKey: ['me'], queryFn: api.me })
+const ml = useQuery({ queryKey: ['ml'], queryFn: api.ml })
 const dashboard = useQuery({
   queryKey: computed(() => ['dashboard', period.value, role.value]),
   queryFn: () => api.dashboard(period.value, role.value),
@@ -125,8 +127,15 @@ const hotspot = computed(() => {
               <h2 class="card-title">Ce qui fait gagner tes parties</h2>
               <p class="m-0 mt-1 text-xs text-muted">Importance des facteurs (modèle entraîné sur tes parties)</p>
             </div>
-            <p class="m-0 rounded-lg border border-dashed border-line p-4 text-[13px] text-muted">
-              Disponible après l'étape 6 (machine learning).
+            <template v-if="ml.data.value?.run">
+              <FactorBars :factors="ml.data.value.run.factors" :limit="3" />
+              <p class="m-0 text-xs text-muted">
+                Corrélations sur {{ ml.data.value.run.n_games }} parties, pas des causes ·
+                <RouterLink to="/analyses">voir les analyses</RouterLink>
+              </p>
+            </template>
+            <p v-else-if="ml.isSuccess.value" class="m-0 rounded-lg border border-dashed border-line p-4 text-[13px] text-muted">
+              Modèle pas encore entraîné : <RouterLink to="/analyses">Analyses ML</RouterLink>.
             </p>
           </div>
 

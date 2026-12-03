@@ -137,6 +137,75 @@ def history(
     }
 
 
+CHAMPION_MIN_GAMES = 5  # below this, a champion's numbers are flagged as unreliable
+MATCHUP_MIN_GAMES = 2  # a matchup seen once is listed but never ranked best or worst
+MATCHUPS_SHOWN = 5
+
+
+def _aggregate(games: list[sqlite3.Row]) -> dict:
+    n = len(games)
+    wins = sum(g["win"] for g in games)
+    kills, deaths, assists = (sum(g[k] for g in games) for k in ("kills", "deaths", "assists"))
+    return {
+        "games": n,
+        "wins": wins,
+        "winrate": wins / n if n else None,
+        "kills": kills / n if n else None,
+        "deaths": deaths / n if n else None,
+        "assists": assists / n if n else None,
+        "kda": (kills + assists) / max(deaths, 1) if n else None,
+        "cs_per_min": _mean([cs_per_min(g["cs_total"], g["duration_s"]) for g in games]),
+        "gold_diff_15": _mean([g["gold_diff_15"] for g in games]),
+    }
+
+
+def champions(conn: sqlite3.Connection, puuid: str, role: str | None = None) -> dict:
+    """My stats per champion, and my best and worst lane matchups (by opponent's champion)."""
+    sql = """
+        SELECT f.champion, f.win, f.gold_diff_15, m.duration_s,
+               p.kills, p.deaths, p.assists, p.cs_total, o.champion AS opponent
+        FROM features f
+        JOIN matches m USING (match_id)
+        JOIN participants p ON p.match_id = f.match_id AND p.puuid = ?
+        LEFT JOIN participants o ON o.match_id = f.match_id AND o.puuid = p.opponent_puuid
+    """
+    params: list = [puuid]
+    if role:
+        sql += " WHERE f.role = ?"
+        params.append(role)
+    games = conn.execute(sql, params).fetchall()
+
+    def grouped(key: str, min_games: int) -> list[dict]:
+        groups: dict[str, list[sqlite3.Row]] = {}
+        for g in games:
+            if g[key]:
+                groups.setdefault(g[key], []).append(g)
+        rows = [{"champion": c, **_aggregate(gs)} for c, gs in groups.items()]
+        for r in rows:
+            r["low_sample"] = r["games"] < min_games
+        return sorted(rows, key=lambda r: (-r["games"], -(r["winrate"] or 0), r["champion"]))
+
+    per_champion = grouped("champion", CHAMPION_MIN_GAMES)
+    matchups = grouped("opponent", CHAMPION_MIN_GAMES)
+    ranked = [m for m in matchups if m["games"] >= MATCHUP_MIN_GAMES]
+
+    def strength(m: dict) -> tuple:
+        return (m["winrate"], m["gold_diff_15"] or 0, m["games"])
+
+    # A matchup goes to one list only: won at least half the time → best, else worst.
+    best = sorted((m for m in ranked if m["winrate"] >= 0.5), key=strength, reverse=True)
+    worst = sorted((m for m in ranked if m["winrate"] < 0.5), key=lambda m: (m["winrate"], m["gold_diff_15"] or 0, -m["games"]))
+    return {
+        "games": len(games),
+        "min_games": CHAMPION_MIN_GAMES,
+        "matchup_min_games": MATCHUP_MIN_GAMES,
+        "champions": per_champion,
+        "best_matchups": best[:MATCHUPS_SHOWN],
+        "worst_matchups": worst[:MATCHUPS_SHOWN],
+        "unranked_matchups": len(matchups) - len(ranked),
+    }
+
+
 def _mean(values: list[float | int | None]) -> float | None:
     present = [v for v in values if v is not None]
     return sum(present) / len(present) if present else None

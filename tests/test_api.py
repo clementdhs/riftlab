@@ -378,3 +378,28 @@ def test_history_lists_all_games_with_filters(client, db_path):
 
 def test_history_rejects_unknown_result(client):
     assert client.get("/api/matches", params={"result": "draw"}).status_code == 422
+
+
+def test_champions_stats_and_matchups(client, db_path):
+    conn = db.connect(db_path)
+    mine, opponent = conn.execute(
+        """SELECT p.champion, o.champion FROM participants p
+           JOIN participants o ON o.match_id = p.match_id AND o.puuid = p.opponent_puuid
+           WHERE p.match_id = ? AND p.puuid = ?""", (MATCH_ID, ME)).fetchone()
+    conn.close()
+    _copy_match(db_path, "EUW1_2", win=False, champion="Jinx", start_shift=1)
+    _copy_match(db_path, "EUW1_3", win=False, opponent="Draven", start_shift=2)
+    _copy_match(db_path, "EUW1_4", win=False, opponent="Draven", start_shift=3)
+    _copy_match(db_path, "EUW1_5", win=True, opponent="Teemo", start_shift=4)
+
+    c = client.get("/api/champions").json()
+    assert c["games"] == 5
+    first = c["champions"][0]
+    assert (first["champion"], first["games"], first["wins"]) == (mine, 4, 2)
+    assert first["low_sample"] is True  # fewer than 5 games
+    assert first["kda"] == pytest.approx((first["kills"] + first["assists"]) / max(first["deaths"], 1))
+    assert [r["champion"] for r in c["best_matchups"]] == [opponent]  # 1 win in 2 games
+    assert [(r["champion"], r["winrate"]) for r in c["worst_matchups"]] == [("Draven", 0.0)]
+    assert c["unranked_matchups"] == 1  # Teemo, seen once
+
+    assert client.get("/api/champions", params={"role": "MIDDLE"}).json()["champions"] == []

@@ -45,6 +45,30 @@ export interface History {
   queues: { value: number; label: string; games: number }[]
 }
 
+export interface ChampionStats {
+  champion: string
+  games: number
+  wins: number
+  winrate: number | null
+  kills: number | null
+  deaths: number | null
+  assists: number | null
+  kda: number | null
+  cs_per_min: number | null
+  gold_diff_15: number | null
+  low_sample: boolean
+}
+
+export interface Champions {
+  games: number
+  min_games: number
+  matchup_min_games: number
+  champions: ChampionStats[]
+  best_matchups: ChampionStats[]
+  worst_matchups: ChampionStats[]
+  unranked_matchups: number
+}
+
 export interface BenchmarkStat {
   me: number | null
   ref: number | null
@@ -251,6 +275,8 @@ export const api = {
     if (f.queue !== null) q.set('queue', String(f.queue))
     return request<History>(`/matches?${q}`)
   },
+  champions: (role: string | null) =>
+    request<Champions>(`/champions${role ? `?role=${encodeURIComponent(role)}` : ''}`),
   match: (id: string) => request<MatchDetail>(`/matches/${encodeURIComponent(id)}`),
   settings: () => request<Settings>('/settings'),
   saveSettings: (body: SettingsIn) => request<Settings>('/settings', { method: 'PUT', body: JSON.stringify(body) }),

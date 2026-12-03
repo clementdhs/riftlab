@@ -88,6 +88,12 @@ def get_matches(
     return queries.history(conn, me["puuid"], champion or None, result, queue)
 
 
+@app.get("/api/champions")
+def get_champions(role: str | None = None, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+    me = _require_me(conn)
+    return queries.champions(conn, me["puuid"], role or None)
+
+
 @app.get("/api/matches/{match_id}")
 def get_match(match_id: str, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
     me = _require_me(conn)

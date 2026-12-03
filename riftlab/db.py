@@ -129,6 +129,8 @@ CREATE INDEX IF NOT EXISTS idx_participants_puuid ON participants(puuid);
 CREATE INDEX IF NOT EXISTS idx_events_type ON events(match_id, type);
 """
 
+# Latest `PRAGMA user_version` (see _migrate); a database below it is backed up before migrating.
+SCHEMA_VERSION = 2
 EARLY_FEATURE_COLUMNS = ("kills_pre15", "kill_diff_15", "wards_pre15", "dragons_pre15")
 DATA_TABLES = ("features","events", "frames", "participants", "matches")
 
@@ -136,9 +138,18 @@ DATA_TABLES = ("features","events", "frames", "participants", "matches")
 def connect(path: Path | str = DB_PATH, *, check_same_thread: bool = True) -> sqlite3.Connection:
     """check_same_thread=False is for the API, where FastAPI may open and close a
     request's connection in different worker threads (never shared between requests)."""
+    existed = path != ":memory:" and Path(path).is_file() and Path(path).stat().st_size > 0
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, check_same_thread=check_same_thread)
+    if existed and conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+        from riftlab import backup  # BackupError stops here: no migration without a copy
+
+        try:
+            backup.backup_database(path, "migration")
+        except backup.BackupError:
+            conn.close()
+            raise
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)

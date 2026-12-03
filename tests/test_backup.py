@@ -148,3 +148,58 @@ def test_no_backup_option(cli, db_path, monkeypatch):
     monkeypatch.setattr(compare, "run_comparison", lambda *a, **k: (_ for _ in ()).throw(compare.RiotApiError("stop")))
     assert compare.main(["--no-backup"]) == 1  # got past the backup, stopped by the fake API
     assert backup.list_backups(db_path) == []
+
+
+def test_migration_is_backed_up_first(db_path):
+    conn = sqlite3.connect(db_path)
+    conn.execute("PRAGMA user_version = 1")  # a database from before the goals (issue #4)
+    conn.close()
+    db.connect(db_path).close()
+    copies = backup.list_backups(db_path)
+    assert len(copies) == 1 and copies[0].name.endswith("-migration.db")
+    old = sqlite3.connect(copies[0])
+    assert old.execute("PRAGMA user_version").fetchone()[0] == 1  # the state before migrating
+    old.close()
+    db.connect(db_path).close()  # up to date: no new copy
+    assert len(backup.list_backups(db_path)) == 1
+
+
+def test_new_database_is_not_backed_up(tmp_path):
+    db.connect(tmp_path / "new.db").close()
+    assert backup.list_backups(tmp_path / "new.db") == []
+
+
+def test_failed_migration_backup_stops_before_migrating(db_path, monkeypatch):
+    conn = sqlite3.connect(db_path)
+    conn.execute("PRAGMA user_version = 1")
+    conn.close()
+    monkeypatch.setattr(backup, "backup_database", broken_backup)
+    with pytest.raises(backup.BackupError):
+        db.connect(db_path)
+    conn = sqlite3.connect(db_path)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+    conn.close()
+
+
+def test_rebuild_is_backed_up_first(cli, db_path, tmp_path, monkeypatch):
+    ingest, _ = cli
+    conn = db.connect(db_path)
+    conn.execute("INSERT INTO matches (match_id, queue_id, game_start, duration_s) VALUES ('EUW1_1', 420, 0, 1800)")
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(ingest, "RAW_DIR", tmp_path / "raw")  # no raw file: the rebuild empties the tables
+    assert ingest.main(["--rebuild"]) == 0
+    copies = backup.list_backups(db_path)
+    assert len(copies) == 1 and copies[0].name.endswith("-rebuild.db")
+    old = sqlite3.connect(copies[0])
+    assert old.execute("SELECT match_id FROM matches").fetchall() == [("EUW1_1",)]
+    old.close()
+
+
+def test_rebuild_waits_for_the_running_import(cli, db_path):
+    from riftlab import import_lock
+
+    ingest, _ = cli
+    with import_lock.import_lock("synchro de l'appli"):
+        assert ingest.main(["--rebuild"]) == 1
+    assert backup.list_backups(db_path) == []

@@ -293,8 +293,10 @@ def main(argv: list[str] | None = None) -> int:
 
     conn = db.connect(db.DB_PATH)
     try:
-        if args.rebuild:
-            n = rebuild(conn)
+        if args.rebuild:  # empties the match tables: never during an import, never without a copy
+            with import_lock("riftlab.ingest --rebuild"):
+                _backup(args, "rebuild")
+                n = rebuild(conn, RAW_DIR)
             print(f"Base reconstruite depuis les JSON bruts : {n} partie(s).")
             if (me := db.my_puuid(conn)) is not None:
                 print(f"Stats recalculées : {rebuild_features(conn, me)} partie(s).")

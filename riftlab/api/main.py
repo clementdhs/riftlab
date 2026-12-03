@@ -71,10 +71,11 @@ def get_me(conn: sqlite3.Connection = Depends(get_conn)) -> dict:
 def get_dashboard(
     period: Literal["20", "50", "season"] = "20",
     role: str | None = None,
+    queue: int | None = None,
     conn: sqlite3.Connection = Depends(get_conn),
 ) -> dict:
     me = _require_me(conn)
-    return queries.dashboard(conn, me["puuid"], period, role or None)
+    return queries.dashboard(conn, me["puuid"], period, role or None, queue)
 
 
 @app.get("/api/matches")
@@ -89,9 +90,11 @@ def get_matches(
 
 
 @app.get("/api/champions")
-def get_champions(role: str | None = None, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+def get_champions(
+    role: str | None = None, queue: int | None = None, conn: sqlite3.Connection = Depends(get_conn),
+) -> dict:
     me = _require_me(conn)
-    return queries.champions(conn, me["puuid"], role or None)
+    return queries.champions(conn, me["puuid"], role or None, queue)
 
 
 @app.get("/api/champions/benchmark")
@@ -174,11 +177,13 @@ class GoalIn(BaseModel):
 
 
 @app.get("/api/goals")
-def get_goals(role: str | None = None, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+def get_goals(
+    role: str | None = None, queue: int | None = None, conn: sqlite3.Connection = Depends(get_conn),
+) -> dict:
     from riftlab.api import goals
 
     me = _require_me(conn)
-    return goals.goals_view(conn, me["puuid"], role or None)
+    return goals.goals_view(conn, me["puuid"], role or None, queue)
 
 
 @app.post("/api/goals", status_code=201)

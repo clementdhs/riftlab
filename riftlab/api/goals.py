@@ -49,11 +49,13 @@ def rolling_means(values: list[float], window: int = ROLLING_WINDOW) -> list[flo
             for i in range(len(values))]
 
 
-def goal_progress(conn: sqlite3.Connection, puuid: str, goal: dict, role: str | None = None) -> dict:
+def goal_progress(
+    conn: sqlite3.Connection, puuid: str, goal: dict, role: str | None = None, queue: int | None = None,
+) -> dict:
     """The goal with its points (oldest first), rolling mean and verdict on the last CHECK_GAMES games.
     The goal's own role wins over `role` (the dashboard filter)."""
     stat = STATS[goal["stat"]]
-    games = _selected_games(conn, puuid, "all", goal["role"] or role)
+    games = _selected_games(conn, puuid, "all", goal["role"] or role, queue)
     rows = [(g, stat["value"](g)) for g in games]
     rows = [(g, v) for g, v in rows if v is not None]  # e.g. no lane opponent → no gold difference
     # A few older games so that the first drawn point already has a full rolling window.
@@ -87,9 +89,10 @@ def list_goals(conn: sqlite3.Connection) -> list[dict]:
     )]
 
 
-def goals_view(conn: sqlite3.Connection, puuid: str, role: str | None = None) -> dict:
+def goals_view(conn: sqlite3.Connection, puuid: str, role: str | None = None, queue: int | None = None) -> dict:
+    """`queue` (the dashboard's queue filter) applies to every goal."""
     return {
-        "goals": [goal_progress(conn, puuid, g, role) for g in list_goals(conn)],
+        "goals": [goal_progress(conn, puuid, g, role, queue) for g in list_goals(conn)],
         "stats": stat_choices(),
         "max_goals": MAX_GOALS,
         "rolling_window": ROLLING_WINDOW,

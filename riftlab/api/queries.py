@@ -68,10 +68,27 @@ def me(conn: sqlite3.Connection) -> dict | None:
         "main_role": ROLE_LABELS.get(role["role"]) if role else None,
         "main_role_value": role["role"] if role else None,
         "roles": [{"value": r["role"], "label": ROLE_LABELS.get(r["role"], r["role"]), "games": r["n"]} for r in roles],
+        "queues": _queues(conn, player["puuid"]),
     }
 
 
-def _selected_games(conn: sqlite3.Connection, puuid: str, period: str, role: str | None) -> list[sqlite3.Row]:
+def _queues(conn: sqlite3.Connection, puuid: str) -> list[dict]:
+    """The queues of my games, for the queue filters (solo/duo and flex are never mixed up)."""
+    rows = conn.execute(
+        """SELECT m.queue_id, COUNT(*) AS n FROM features f JOIN matches m USING (match_id)
+           WHERE f.match_id IN (SELECT match_id FROM participants WHERE puuid = ?)
+           GROUP BY m.queue_id ORDER BY m.queue_id""",
+        (puuid,),
+    ).fetchall()
+    return [{"value": r["queue_id"], "label": QUEUE_LABELS.get(r["queue_id"], f"File {r['queue_id']}"), "games": r["n"]}
+            for r in rows]
+
+
+def _selected_games(
+    conn: sqlite3.Connection, puuid: str, period: str, role: str | None, queue: int | None = None,
+) -> list[sqlite3.Row]:
+    """My games, newest first. `queue` None = every queue; the period (last 20/50 games) counts
+    only the games of the chosen queue."""
     sql = """
         SELECT f.*, m.game_start, m.duration_s, m.queue_id,
                p.kills, p.deaths, p.assists, p.cs_total
@@ -84,6 +101,9 @@ def _selected_games(conn: sqlite3.Connection, puuid: str, period: str, role: str
     if role:
         sql += " AND f.role = ?"
         params.append(role)
+    if queue is not None:
+        sql += " AND m.queue_id = ?"
+        params.append(queue)
     if period == "season":
         sql += " AND m.game_start >= ?"
         params.append(int(SEASON_START.timestamp() * 1000))
@@ -159,7 +179,7 @@ def _aggregate(games: list[sqlite3.Row]) -> dict:
     }
 
 
-def champions(conn: sqlite3.Connection, puuid: str, role: str | None = None) -> dict:
+def champions(conn: sqlite3.Connection, puuid: str, role: str | None = None, queue: int | None = None) -> dict:
     """My stats per champion, and my best and worst lane matchups (by opponent's champion)."""
     sql = """
         SELECT f.champion, f.win, f.gold_diff_15, m.duration_s,
@@ -169,10 +189,14 @@ def champions(conn: sqlite3.Connection, puuid: str, role: str | None = None) -> 
         JOIN participants p ON p.match_id = f.match_id AND p.puuid = ?
         LEFT JOIN participants o ON o.match_id = f.match_id AND o.puuid = p.opponent_puuid
     """
+    sql += " WHERE 1 = 1"
     params: list = [puuid]
     if role:
-        sql += " WHERE f.role = ?"
+        sql += " AND f.role = ?"
         params.append(role)
+    if queue is not None:
+        sql += " AND m.queue_id = ?"
+        params.append(queue)
     games = conn.execute(sql, params).fetchall()
 
     def grouped(key: str, min_games: int) -> list[dict]:
@@ -211,8 +235,11 @@ def _mean(values: list[float | int | None]) -> float | None:
     return sum(present) / len(present) if present else None
 
 
-def dashboard(conn: sqlite3.Connection, puuid: str, period: str = "20", role: str | None = None) -> dict:
-    games = _selected_games(conn, puuid, period, role)
+def dashboard(
+    conn: sqlite3.Connection, puuid: str, period: str = "20", role: str | None = None, queue: int | None = None,
+) -> dict:
+    """`queue` filters my games; the Platinum comparison stays solo/duo (the reference players' queue)."""
+    games = _selected_games(conn, puuid, period, role, queue)
     wins = sum(g["win"] for g in games)
 
     recent = [_match_row(g) for g in games[:5]]

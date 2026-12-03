@@ -32,7 +32,7 @@ def test_goal_progress_curve_and_check(monkeypatch):
     deaths = [1, 4, 1, 1, 4, 1, 1, 4, 1, 1] + [5] * 20
     seen_roles = []
     monkeypatch.setattr(goals, "_selected_games",
-                        lambda conn, puuid, period, role: seen_roles.append(role) or _fake_games(deaths))
+                        lambda conn, puuid, period, role, queue=None: seen_roles.append(role) or _fake_games(deaths))
     goal = {"id": 1, "stat": "deaths_pre15", "direction": "at_most", "target": 2, "role": None}
 
     p = goals.goal_progress(None, ME, goal, role="BOTTOM")
@@ -49,7 +49,7 @@ def test_goal_progress_curve_and_check(monkeypatch):
 def test_goal_progress_skips_missing_values_and_uses_the_goal_role(monkeypatch):
     seen_roles = []
     monkeypatch.setattr(goals, "_selected_games",
-                        lambda conn, puuid, period, role: seen_roles.append(role) or _fake_games([None, 3]))
+                        lambda conn, puuid, period, role, queue=None: seen_roles.append(role) or _fake_games([None, 3]))
     goal = {"id": 1, "stat": "deaths_pre15", "direction": "at_most", "target": 2, "role": "MIDDLE"}
 
     p = goals.goal_progress(None, ME, goal, role="BOTTOM")

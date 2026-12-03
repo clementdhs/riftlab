@@ -8,6 +8,7 @@ Lis BRIEF.md avant toute tâche.
 - Tests : `.\.venv\Scripts\python.exe -m pytest -q` (jamais d'appel API, fixtures dans `tests/fixtures/`)
 - Connexion : `.\.venv\Scripts\python.exe -m riftlab.check`
 - Le `.env` est rempli par l'utilisateur ; ne jamais le lire ni l'afficher.
+- Messages de commit en anglais (impératif, ex. « Add Riot API client »).
 
 ## Avancement
 

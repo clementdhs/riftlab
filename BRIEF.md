@@ -162,4 +162,4 @@ Garde-fous :
 - **Commits petits et explicites**, un par sous-tâche terminée.
 - **Si un endpoint ou un champ de l'API ne correspond pas à ce brief**, la documentation officielle fait foi : signale-le-moi et adapte.
 - **Explique les choix de ML simplement** : je débute en machine learning et je veux comprendre ce que le modèle dit.
-- **Langue** : code et noms de variables en anglais, textes de l'interface et explications en français.
+- **Langue** : code, noms de variables et messages de commit en anglais, textes de l'interface et explications en français.

@@ -117,6 +117,26 @@ export interface ChampionBenchmarkRow {
   minutes: { minute: number; cs: BenchmarkStat; gold: BenchmarkStat; level: BenchmarkStat }[]
 }
 
+export interface WardStat {
+  me: number | null
+  ref: number | null
+  diff: number | null
+}
+
+export interface WardBenchmark {
+  tier: string
+  role: string
+  ref_players: number
+  my_games: number
+  ref_games: number
+  min_games: number
+  low_sample: boolean
+  placed: WardStat
+  by_type: (WardStat & { type: string })[]
+  killed: WardStat
+  pace: { minute: number; me: number | null; ref: number | null }[]
+}
+
 export interface ChampionBenchmark {
   tier: string
   role: string
@@ -365,6 +385,8 @@ export const api = {
   },
   champions: (role: string | null) =>
     request<Champions>(`/champions${role ? `?role=${encodeURIComponent(role)}` : ''}`),
+  wards: (period: Period, role: string | null) =>
+    request<WardBenchmark>(`/wards?period=${period}${role ? `&role=${encodeURIComponent(role)}` : ''}`),
   championBenchmark: (role: string) =>
     request<ChampionBenchmark>(`/champions/benchmark?role=${encodeURIComponent(role)}`),
   match: (id: string) => request<MatchDetail>(`/matches/${encodeURIComponent(id)}`),

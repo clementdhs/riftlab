@@ -8,6 +8,7 @@ import FactorBars from '@/components/FactorBars.vue'
 import GoalsSection from '@/components/GoalsSection.vue'
 import KpiCard from '@/components/KpiCard.vue'
 import MatchRow from '@/components/MatchRow.vue'
+import WardsCard from '@/components/WardsCard.vue'
 import { num, percent, rank, signed } from '@/format'
 
 const period = ref<Period>('20')
@@ -112,6 +113,8 @@ const hotspot = computed(() => {
           <GoalsSection :role="role" :roles="me.data.value.roles" />
 
           <BenchmarkCard :benchmark="dashboard.data.value.benchmark" />
+
+          <WardsCard :period="period" :role="role" />
 
           <div class="card px-5 pb-3 pt-2">
             <h2 class="card-title mb-2 mt-3">Dernières parties</h2>

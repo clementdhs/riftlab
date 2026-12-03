@@ -15,7 +15,7 @@ Lis BRIEF.md avant toute tâche.
 - Étape 1 (socle et connexion) : validée le 2026-12-03.
 - Étape 2 (import des parties) : validée le 2026-12-03. Import : `python -m riftlab.ingest` (`--queue 440` flex, `--rebuild` depuis data/raw). L'API ne renvoie que 40 parties solo/duo pour ce compte.
 - Étape 3 (calcul des stats) : validée le 2026-12-03 (KDA et CS/min identiques à OP.GG). Tous les rôles sont gardés ; `features.role` permet de filtrer. `python -m riftlab.features --show N`.
-- Étape 4 (interface FastAPI + Vue) : codée le 2026-12-03, en attente de validation. Les maquettes se lisent avec les outils artifacts (canevas `AyBPX5VnRX5GoFYrpKF6ek`, fichiers `project/*.dc.html`).
+- Étape 4 (interface FastAPI + Vue) : validée le 2026-12-03. `python -m riftlab.serve`. Les maquettes se lisent avec les outils artifacts (canevas `AyBPX5VnRX5GoFYrpKF6ek`, fichiers `project/*.dc.html`).
 - Prochaine : étape 5 (comparaison avec un rang supérieur). Proposer le plan et attendre l'accord avant de coder.
 
 ## Front (web/)

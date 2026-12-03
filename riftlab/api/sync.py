@@ -75,7 +75,7 @@ class SyncJob:
                     self.state["new"] += summary.new
             rebuild_features(conn, puuid)
             new = self.state["new"]
-            self.state.update(status="done", message=f"{new} nouvelle(s) partie(s) importée(s).")
+            self.state.update(status="done", message=f"{new} nouvelle(s) partie(s) importée(s).{_retrain(conn)}")
         except (ConfigError, RiotAuthError, RiotApiError) as exc:
             self.state.update(status="error", message=str(exc))
         except Exception as exc:  # keep the server alive and tell the user
@@ -83,3 +83,14 @@ class SyncJob:
         finally:
             self.state["finished_at"] = datetime.now(UTC).isoformat(timespec="seconds")
             conn.close()
+
+
+def _retrain(conn) -> str:
+    """Retrain the win model after each import (brief); a failure must not fail the import."""
+    from riftlab import ml
+
+    try:
+        ml.train_and_save(conn)
+    except ml.NotEnoughGames:
+        return ""
+    return " Modèle de victoire réentraîné."

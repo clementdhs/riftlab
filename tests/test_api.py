@@ -277,3 +277,30 @@ def test_migration_marks_existing_reference_players_as_mid(tmp_path):
     rows = dict(conn.execute("SELECT puuid, ref_role FROM players").fetchall())
     conn.close()
     assert rows == {"me": None, "ref": "MIDDLE"}
+
+
+# --- ML -------------------------------------------------------------------------------
+
+
+def test_ml_without_run(client):
+    body = client.get("/api/ml").json()
+    assert body["run"] is None and body["warn_games"] == 100
+
+
+def test_ml_train_with_too_few_games_explains_why(client):
+    r = client.post("/api/ml/train")
+    assert r.status_code == 409
+    assert "au moins 20" in r.json()["detail"]
+
+
+def test_ml_returns_the_last_run(client, db_path):
+    from tests.test_ml import make_db
+
+    source = make_db()
+    target = db.connect(db_path)
+    source.backup(target)  # 60 synthetic games, keep my player row
+    db.upsert_player(target, ME, "Player01#TEST", is_me=True)
+    target.close()
+    trained = client.post("/api/ml/train").json()["run"]
+    assert client.get("/api/ml").json()["run"] == trained
+    assert trained["n_games"] == 60

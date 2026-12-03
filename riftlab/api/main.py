@@ -43,6 +43,25 @@ def _require_me(conn: sqlite3.Connection) -> dict:
     return me
 
 
+@app.get("/api/ml")
+def get_ml(conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+    from riftlab import ml
+
+    _require_me(conn)
+    return {"run": ml.last_run(conn), "min_games": ml.MIN_GAMES, "warn_games": ml.WARN_GAMES}
+
+
+@app.post("/api/ml/train")
+def post_ml_train(conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+    from riftlab import ml
+
+    _require_me(conn)
+    try:
+        return {"run": ml.train_and_save(conn), "min_games": ml.MIN_GAMES, "warn_games": ml.WARN_GAMES}
+    except ml.NotEnoughGames as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @app.get("/api/me")
 def get_me(conn: sqlite3.Connection = Depends(get_conn)) -> dict:
     return _require_me(conn)

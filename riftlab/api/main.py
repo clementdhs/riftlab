@@ -184,12 +184,13 @@ def put_goal(goal_id: int, payload: GoalIn, conn: sqlite3.Connection = Depends(g
     return {"id": goal_id}
 
 
-@app.delete("/api/goals/{goal_id}", status_code=204)
-def delete_goal(goal_id: int, conn: sqlite3.Connection = Depends(get_conn)) -> None:
+@app.delete("/api/goals/{goal_id}")
+def delete_goal(goal_id: int, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
     from riftlab.api import goals
 
     if not goals.delete_goal(conn, goal_id):
         raise HTTPException(404, "Objectif introuvable.")
+    return {"id": goal_id}
 
 
 # --- settings -----------------------------------------------------------------------

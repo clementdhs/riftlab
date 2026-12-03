@@ -3,14 +3,12 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import { ApiError, api, type Period } from '@/api'
 import BenchmarkCard from '@/components/BenchmarkCard.vue'
-import CsChart from '@/components/CsChart.vue'
 import DeathGrid from '@/components/DeathGrid.vue'
 import FactorBars from '@/components/FactorBars.vue'
+import GoalsSection from '@/components/GoalsSection.vue'
 import KpiCard from '@/components/KpiCard.vue'
 import MatchRow from '@/components/MatchRow.vue'
 import { num, percent, rank, signed } from '@/format'
-
-const CS_TARGET = 7
 
 const period = ref<Period>('20')
 const role = ref<string | null>(null)
@@ -28,6 +26,14 @@ const dashboard = useQuery({
   enabled: computed(() => me.isSuccess.value),
   placeholderData: (previous) => previous,
 })
+// Same query as GoalsSection's (shared cache): the CS/min goal, if any, gives the KPI its note.
+const goals = useQuery({
+  queryKey: computed(() => ['goals', role.value]),
+  queryFn: () => api.goals(role.value),
+  enabled: computed(() => me.isSuccess.value),
+  placeholderData: (previous) => previous,
+})
+const csGoal = computed(() => goals.data.value?.goals.find((g) => g.stat === 'cs_per_min'))
 
 const noData = computed(() => me.error.value instanceof ApiError && me.error.value.status === 404)
 const kpis = computed(() => {
@@ -36,7 +42,7 @@ const kpis = computed(() => {
   const k = d.kpis
   return [
     { label: 'Victoires', value: percent(k.winrate), note: `${k.wins} V · ${k.losses} D` },
-    { label: 'CS / minute', value: num(k.cs_per_min, 1), note: `Objectif ${num(CS_TARGET, 1)}` },
+    { label: 'CS / minute', value: num(k.cs_per_min, 1), note: csGoal.value ? `Objectif ${num(csGoal.value.target, 1)}` : 'Moyenne par partie' },
     { label: "Écart d'or à 15 min", value: signed(k.gold_diff_15), note: 'Face à ton adversaire direct' },
     { label: 'Morts avant 15 min', value: num(k.deaths_pre15, 1), note: `Moyenne sur ${d.games} partie(s)` },
   ]
@@ -103,14 +109,7 @@ const hotspot = computed(() => {
 
       <section class="flex flex-wrap items-start gap-4">
         <div class="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
-          <div class="card p-5">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 class="card-title">CS par minute — {{ dashboard.data.value.cs_curve.length }} dernières parties</h2>
-              <span class="text-xs text-muted">Pointillés : objectif {{ num(CS_TARGET, 1) }}</span>
-            </div>
-            <CsChart v-if="dashboard.data.value.cs_curve.length" :points="dashboard.data.value.cs_curve" :target="CS_TARGET" />
-            <p v-else class="text-muted">Aucune partie pour ce filtre.</p>
-          </div>
+          <GoalsSection :role="role" :roles="me.data.value.roles" />
 
           <BenchmarkCard :benchmark="dashboard.data.value.benchmark" />
 

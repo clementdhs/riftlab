@@ -91,7 +91,7 @@ def test_create_update_delete_goal(client):
     d = client.get("/api/goals").json()["goals"]
     assert (d[1]["target"], d[1]["role"], d[1]["check"]["hits"]) == (1, "BOTTOM", 0)
 
-    assert client.delete(f"/api/goals/{goal_id}").status_code == 204
+    assert client.delete(f"/api/goals/{goal_id}").status_code == 200
     assert client.delete(f"/api/goals/{goal_id}").status_code == 404
     assert len(client.get("/api/goals").json()["goals"]) == 1
 

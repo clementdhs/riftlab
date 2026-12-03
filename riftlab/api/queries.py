@@ -215,11 +215,6 @@ def dashboard(conn: sqlite3.Connection, puuid: str, period: str = "20", role: st
     games = _selected_games(conn, puuid, period, role)
     wins = sum(g["win"] for g in games)
 
-    curve = [
-        {"match_id": g["match_id"], "game_start": g["game_start"],
-         "cs_per_min": round(cs_per_min(g["cs_total"], g["duration_s"]), 2)}
-        for g in reversed(games[:20])
-    ]
     recent = [_match_row(g) for g in games[:5]]
     return {
         "games": len(games),
@@ -231,7 +226,6 @@ def dashboard(conn: sqlite3.Connection, puuid: str, period: str = "20", role: st
             "gold_diff_15": _mean([g["gold_diff_15"] for g in games]),
             "deaths_pre15": _mean([g["deaths_pre15"] for g in games]),
         },
-        "cs_curve": curve,
         "recent": recent,
         "deaths_map": _deaths_map(conn, puuid, [g["match_id"] for g in games]),
         "benchmark": benchmark(conn, puuid, period, role or _main_role(conn)),

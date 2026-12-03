@@ -99,7 +99,6 @@ export interface Dashboard {
     gold_diff_15: number | null
     deaths_pre15: number | null
   }
-  cs_curve: { match_id: string; game_start: number; cs_per_min: number }[]
   recent: RecentMatch[]
   deaths_map: {
     grid: number[][]
@@ -309,6 +308,31 @@ export class ApiError extends Error {
   }
 }
 
+export type GoalDirection = 'at_least' | 'at_most'
+
+export interface GoalIn {
+  stat: string
+  direction: GoalDirection
+  target: number
+  role: string | null
+}
+
+export interface Goal extends GoalIn {
+  id: number
+  label: string
+  digits: number
+  points: { match_id: string; game_start: number; champion: string; value: number; rolling: number; reached: boolean }[]
+  check: { games: number; mean: number | null; hits: number; reached: boolean }
+}
+
+export interface Goals {
+  goals: Goal[]
+  stats: { key: string; label: string; direction: GoalDirection; digits: number }[]
+  max_goals: number
+  rolling_window: number
+  check_games: number
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
     ...init,
@@ -353,4 +377,9 @@ export const api = {
   ml: () => request<MlState>('/ml'),
   trainMl: () => request<MlState>('/ml/train', { method: 'POST' }),
   syncStatus: () => request<SyncState>('/sync/status'),
+  goals: (role: string | null) => request<Goals>(`/goals${role ? `?role=${encodeURIComponent(role)}` : ''}`),
+  createGoal: (body: GoalIn) => request<{ id: number }>('/goals', { method: 'POST', body: JSON.stringify(body) }),
+  updateGoal: (id: number, body: GoalIn) =>
+    request<{ id: number }>(`/goals/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteGoal: (id: number) => request<{ id: number }>(`/goals/${id}`, { method: 'DELETE' }),
 }

@@ -32,7 +32,7 @@ Lis BRIEF.md avant toute tâche.
 
 ## Front (web/)
 
-- `npm run build` dans web/ avant `python -m riftlab.serve` ; en dev, `npm run dev` + uvicorn.
+- Lancement en une commande (issue #13) : `python -m riftlab.serve` reconstruit `web/dist` s'il manque ou si un fichier de `web/src` (hors `*.test.ts`), `index.html`, `package.json`, `package-lock.json`, `vite.config.ts` ou `tsconfig.json` est plus récent que `dist/index.html` ; `npm ci` d'abord si `node_modules` manque ou est plus vieux que `package-lock.json`. `riftlab/webbuild.py` (npm appelé par son chemin, `npm.cmd` sous Windows, sans shell). npm absent ou build raté : avertissement, on sert l'ancien `dist` s'il existe, sinon arrêt. `--no-build` saute la vérification. Le build doit précéder l'import de `riftlab.api.main` (il ne sert `web/dist` que s'il existe à l'import). En dev, `npm run dev` + uvicorn.
 - ECharts : mettre la hauteur sur un conteneur, pas sur `VChart` (son CSS impose height: 100 %).
 - Nombres au format français via `src/format.ts` (virgule, vrai signe moins).
 - Tests (issue #11) : Vitest + `@vue/test-utils` ; `// @vitest-environment happy-dom` en tête des tests de composants. `src/testing.ts` : `queryPlugin()` (vue-query neuf) et `stubFetch(path => corps | statut)` (le vrai `api.ts` tourne, on vérifie l'URL). Composants à graphique ou à requête propre en `stubs`. Couverts : `FactorBars`, simulateur de `MlView`, filtres de `HistoryView` (routeur en mémoire).

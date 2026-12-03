@@ -44,8 +44,10 @@ riftlab/
       train.py
       explain.py      # SHAP
       clusters.py
-  app/
-    dashboard.py      # Streamlit
+    settings_store.py # réglages (.env + data/settings.json)
+    serve.py          # lance l'appli en local
+    api/              # FastAPI : main.py, queries.py, sync.py
+  web/                # front Vue 3 + TypeScript (Vite)
   data/
     raw/              # JSON bruts de l'API (cache)
     riftlab.db

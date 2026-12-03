@@ -4,19 +4,31 @@ Appli perso, en local, qui importe mes parties League of Legends via l'API Riot,
 
 ## Installation
 
-Python 3.15 requis.
+Python 3.15 et Node.js 22 requis.
 
 ```powershell
 py -3.15 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev,app,ml]"
 Copy-Item .env.example .env
+cd web; npm install; npm run build; cd ..
 ```
 
-Puis ouvrir `.env` et renseigner `RIOT_API_KEY` (clé de développement, à régénérer toutes les 24 h sur https://developer.riotgames.com/) et `RIOT_ID`.
+Puis ouvrir `.env` et renseigner `RIOT_API_KEY` (clé de développement, à régénérer toutes les 24 h sur https://developer.riotgames.com/) et `RIOT_ID`. La clé peut aussi être changée depuis la page « Clé API » de l'appli.
 
 ## Utilisation
 
 ```powershell
-.\.venv\Scripts\python.exe -m riftlab.check   # teste la connexion : PUUID + rang
-.\.venv\Scripts\python.exe -m pytest          # tests (n'appellent jamais l'API)
+.\.venv\Scripts\python.exe -m riftlab.serve        # ouvre l'appli sur http://127.0.0.1:8000
+.\.venv\Scripts\python.exe -m riftlab.check        # teste la connexion : PUUID + rang
+.\.venv\Scripts\python.exe -m riftlab.ingest       # importe les parties en ligne de commande
+.\.venv\Scripts\python.exe -m riftlab.features --show 10   # stats des 10 dernières parties
+```
+
+## Développement
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn riftlab.api.main:app --reload   # API sur :8000
+cd web; npm run dev                                                    # front sur :5173, /api redirigé
+.\.venv\Scripts\python.exe -m pytest                                   # tests Python (aucun appel API)
+cd web; npm test; npm run typecheck                                    # tests et types du front
 ```

@@ -15,4 +15,11 @@ Lis BRIEF.md avant toute tâche.
 - Étape 1 (socle et connexion) : validée le 2026-12-03.
 - Étape 2 (import des parties) : validée le 2026-12-03. Import : `python -m riftlab.ingest` (`--queue 440` flex, `--rebuild` depuis data/raw). L'API ne renvoie que 40 parties solo/duo pour ce compte.
 - Étape 3 (calcul des stats) : validée le 2026-12-03 (KDA et CS/min identiques à OP.GG). Tous les rôles sont gardés ; `features.role` permet de filtrer. `python -m riftlab.features --show N`.
-- Prochaine : étape 4 (tableau de bord). Proposer le plan et attendre l'accord avant de coder. Stack décidée : FastAPI + Vue 3/TypeScript (voir BRIEF.md). Demander les captures des maquettes et vérifier que Node.js est installé.
+- Étape 4 (interface FastAPI + Vue) : codée le 2026-12-03, en attente de validation. Les maquettes se lisent avec les outils artifacts (canevas `AyBPX5VnRX5GoFYrpKF6ek`, fichiers `project/*.dc.html`).
+- Prochaine : étape 5 (comparaison avec un rang supérieur). Proposer le plan et attendre l'accord avant de coder.
+
+## Front (web/)
+
+- `npm run build` dans web/ avant `python -m riftlab.serve` ; en dev, `npm run dev` + uvicorn.
+- ECharts : mettre la hauteur sur un conteneur, pas sur `VChart` (son CSS impose height: 100 %).
+- Nombres au format français via `src/format.ts` (virgule, vrai signe moins).

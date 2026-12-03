@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { ApiError, api, type ChampionStats } from '@/api'
+import ChampionBenchmark from '@/components/ChampionBenchmark.vue'
 import { champion, num, percent, signed } from '@/format'
 
 const me = useQuery({ queryKey: ['me'], queryFn: api.me })
@@ -13,6 +14,13 @@ const data = useQuery({
   queryKey: computed(() => ['champions', role.value]),
   queryFn: () => api.champions(role.value),
   enabled: computed(() => me.isSuccess.value),
+  placeholderData: (previous) => previous,
+})
+// Me vs Platinum on the same champion: only within one role.
+const bench = useQuery({
+  queryKey: computed(() => ['champion-benchmark', role.value]),
+  queryFn: () => api.championBenchmark(role.value!),
+  enabled: computed(() => me.isSuccess.value && role.value !== null),
   placeholderData: (previous) => previous,
 })
 const noData = computed(() => me.error.value instanceof ApiError && me.error.value.status === 404)
@@ -140,6 +148,12 @@ const goldClass = (v: number | null) => (v === null || Math.round(v) === 0 ? '' 
       </table>
       <p v-else class="text-muted">Aucune partie pour ce rôle.</p>
     </section>
+
+    <p v-if="role === null" class="card m-0 p-5 text-[13px] text-muted">
+      Choisis un rôle pour comparer tes champions aux joueurs Platine.
+    </p>
+    <p v-else-if="bench.error.value" class="text-loss" role="alert">{{ bench.error.value.message }}</p>
+    <ChampionBenchmark v-else-if="bench.data.value" :data="bench.data.value" />
 
     <section class="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4">
       <div

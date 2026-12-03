@@ -109,6 +109,24 @@ export interface Dashboard {
   benchmark: Benchmark
 }
 
+export interface ChampionBenchmarkRow {
+  champion: string
+  my_games: number
+  ref_games: number
+  my_low_sample: boolean
+  ref_low_sample: boolean
+  minutes: { minute: number; cs: BenchmarkStat; gold: BenchmarkStat; level: BenchmarkStat }[]
+}
+
+export interface ChampionBenchmark {
+  tier: string
+  role: string
+  ref_players: number
+  min_games: number
+  ref_min_games: number
+  champions: ChampionBenchmarkRow[]
+}
+
 export interface VersusRow {
   label: string
   me: number | null
@@ -313,6 +331,8 @@ export const api = {
   },
   champions: (role: string | null) =>
     request<Champions>(`/champions${role ? `?role=${encodeURIComponent(role)}` : ''}`),
+  championBenchmark: (role: string) =>
+    request<ChampionBenchmark>(`/champions/benchmark?role=${encodeURIComponent(role)}`),
   match: (id: string) => request<MatchDetail>(`/matches/${encodeURIComponent(id)}`),
   settings: () => request<Settings>('/settings'),
   saveSettings: (body: SettingsIn) => request<Settings>('/settings', { method: 'PUT', body: JSON.stringify(body) }),

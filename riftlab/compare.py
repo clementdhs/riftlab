@@ -31,7 +31,8 @@ from riftlab.riot_client import (
 
 TIER = "PLATINUM"
 DIVISIONS = ("I", "II", "III", "IV")
-ROLE = "MIDDLE"
+ROLE = "BOTTOM"
+ROLES = ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY")
 MIN_ROLE_GAMES = 5
 SEED = 5
 
@@ -144,7 +145,7 @@ def run_comparison(
             continue
         db.upsert_player(
             conn, puuid, result.riot_id,
-            tier=entry["tier"], division=entry["rank"], lp=entry.get("leaguePoints"),
+            tier=entry["tier"], division=entry["rank"], lp=entry.get("leaguePoints"), ref_role=role,
         )
         summary.kept.append(puuid)
         summary.role_games += result.role_games
@@ -155,10 +156,11 @@ def run_comparison(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="python -m riftlab.compare", description="Importe des joueurs Platine mid pour la comparaison."
+        prog="python -m riftlab.compare", description="Importe des joueurs Platine d'un rôle pour la comparaison."
     )
     parser.add_argument("--players", type=int, default=25, help="nombre de joueurs à garder (défaut : 25)")
     parser.add_argument("--games", type=int, default=20, help="parties récentes lues par joueur (défaut : 20)")
+    parser.add_argument("--role", choices=ROLES, default=ROLE, help=f"rôle comparé (défaut : {ROLE}, l'ADC)")
     args = parser.parse_args(argv)
 
     conn = db.connect()
@@ -166,11 +168,11 @@ def main(argv: list[str] | None = None) -> int:
         settings = load_settings()
         print("Durée estimée : 40 minutes environ, moins si on relance (limite de 100 requêtes toutes les 2 minutes).")
         with RiotClient(settings.api_key, settings.platform, settings.region) as client:
-            summary = run_comparison(client, conn, players=args.players, games=args.games)
+            summary = run_comparison(client, conn, players=args.players, games=args.games, role=args.role)
         print()
         print(f"Joueurs gardés       : {len(summary.kept)}")
         print(f"Joueurs écartés      : {summary.skipped}")
-        print(f"Parties mid en base  : {summary.role_games}")
+        print(f"Parties {args.role} en base : {summary.role_games}")
         print(f"Appels détail/timeline : {summary.downloaded}")
         return 0
     except ConfigError as exc:

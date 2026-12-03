@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS players (
     division    TEXT,
     lp          INTEGER,
     is_me       INTEGER NOT NULL DEFAULT 0,
-    updated_at  TEXT
+    updated_at  TEXT,
+    ref_role    TEXT                       -- role a reference player was imported for (compare.py)
 );
 
 CREATE TABLE IF NOT EXISTS matches (
@@ -111,7 +112,17 @@ def connect(path: Path | str = DB_PATH, *, check_same_thread: bool = True) -> sq
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(players)")}
+    if "ref_role" not in columns:
+        with conn:
+            conn.execute("ALTER TABLE players ADD COLUMN ref_role TEXT")
+            # Reference players imported before this column existed were all mid players.
+            conn.execute("UPDATE players SET ref_role = 'MIDDLE' WHERE is_me = 0 AND tier IS NOT NULL")
 
 
 def known_match_ids(conn: sqlite3.Connection) -> set[str]:
@@ -148,18 +159,20 @@ def upsert_player(
     division: str | None = None,
     lp: int | None = None,
     is_me: bool = False,
+    ref_role: str | None = None,
 ) -> None:
     with conn:
         conn.execute(
             """
-            INSERT INTO players (puuid, riot_id, tier, division, lp, is_me, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO players (puuid, riot_id, tier, division, lp, is_me, updated_at, ref_role)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(puuid) DO UPDATE SET
                 riot_id = excluded.riot_id, tier = excluded.tier, division = excluded.division,
                 lp = excluded.lp, is_me = MAX(players.is_me, excluded.is_me),
-                updated_at = excluded.updated_at
+                updated_at = excluded.updated_at, ref_role = COALESCE(excluded.ref_role, players.ref_role)
             """,
-            (puuid, riot_id, tier, division, lp, int(is_me), datetime.now(UTC).isoformat(timespec="seconds")),
+            (puuid, riot_id, tier, division, lp, int(is_me), datetime.now(UTC).isoformat(timespec="seconds"),
+             ref_role),
         )
 
 

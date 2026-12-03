@@ -198,8 +198,10 @@ def test_benchmark_compares_me_with_reference_mids(tmp_path):
     conn = db.connect(tmp_path / "bench.db")
     db.insert_match(conn, parse_match(load_fixture("ranked_match.json"), load_fixture("ranked_timeline.json")))
     db.upsert_player(conn, "puuid-05", "Mid#TEST", is_me=True)  # MIDDLE, team 100
-    db.upsert_player(conn, "puuid-07", "Ref#TEST", tier="PLATINUM", division="II", lp=10)  # MIDDLE, team 200
-    db.upsert_player(conn, "puuid-08", "Top#TEST", tier="PLATINUM", division="I", lp=10)  # TOP: not counted
+    db.upsert_player(conn, "puuid-07", "Ref#TEST", tier="PLATINUM", division="II", lp=10, ref_role="MIDDLE")
+    # Plays TOP, or was imported for another role: not counted in the mid comparison.
+    db.upsert_player(conn, "puuid-08", "Top#TEST", tier="PLATINUM", division="I", lp=10, ref_role="MIDDLE")
+    db.upsert_player(conn, "puuid-09", "Adc#TEST", tier="PLATINUM", division="I", lp=10, ref_role="BOTTOM")
     rebuild_features(conn, "puuid-05")
 
     def frame(puuid, minute):
@@ -208,7 +210,7 @@ def test_benchmark_compares_me_with_reference_mids(tmp_path):
             (MATCH_ID, puuid, minute),
         ).fetchone()
 
-    result = queries.benchmark(conn, "puuid-05")
+    result = queries.benchmark(conn, "puuid-05", role="MIDDLE")
     assert result["ref_players"] == 1
     assert [m["minute"] for m in result["minutes"]] == [10, 15]
     for m in result["minutes"]:
@@ -227,3 +229,51 @@ def test_benchmark_without_reference_players(db_path):
     conn.close()
     assert result["ref_players"] == 0
     assert all(m["cs"] == {"me": None, "ref": None, "diff": None} for m in result["minutes"])
+
+
+def test_benchmark_uses_reference_players_of_the_role(tmp_path):
+    conn = db.connect(tmp_path / "bench.db")
+    db.insert_match(conn, parse_match(load_fixture("ranked_match.json"), load_fixture("ranked_timeline.json")))
+    db.upsert_player(conn, "puuid-02", "Adc#TEST", is_me=True)  # BOTTOM, team 100
+    db.upsert_player(conn, "puuid-09", "Ref#TEST", tier="PLATINUM", division="I", lp=0, ref_role="BOTTOM")
+    db.upsert_player(conn, "puuid-07", "Mid#TEST", tier="PLATINUM", division="I", lp=0, ref_role="MIDDLE")
+    result = queries.benchmark(conn, "puuid-02", role="BOTTOM")
+    assert result["ref_players"] == 1
+    assert result["minutes"][0]["ref_games"] == 1
+    conn.close()
+
+
+def test_main_role_prefers_adc_on_a_tie(tmp_path):
+    conn = db.connect(tmp_path / "roles.db")
+    db.insert_match(conn, parse_match(load_fixture("ranked_match.json"), load_fixture("ranked_timeline.json")))
+    db.upsert_player(conn, ME, "Player01#TEST", is_me=True)
+    rebuild_features(conn, ME)  # one TOP game
+    conn.execute("PRAGMA foreign_keys = OFF")  # fake extra games: one ADC, one mid
+    conn.execute(
+        "INSERT INTO features (match_id, role, champion, deaths_pre15, vision_per_min, dragons_team, win) "
+        "SELECT match_id || role, role, 'X', 0, 0, 0, 0 FROM matches, (SELECT 'BOTTOM' role UNION SELECT 'MIDDLE')"
+    )
+    info = queries.me(conn)
+    assert (info["main_role_value"], info["main_role"]) == ("BOTTOM", "ADC")
+    conn.close()
+
+
+def test_migration_marks_existing_reference_players_as_mid(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE players (puuid TEXT PRIMARY KEY, riot_id TEXT, tier TEXT, division TEXT, lp INTEGER, "
+        "is_me INTEGER NOT NULL DEFAULT 0, updated_at TEXT)"
+    )
+    old.executemany(
+        "INSERT INTO players (puuid, tier, is_me) VALUES (?, ?, ?)",
+        [("me", "BRONZE", 1), ("ref", "PLATINUM", 0)],
+    )
+    old.commit()
+    old.close()
+    conn = db.connect(path)
+    rows = dict(conn.execute("SELECT puuid, ref_role FROM players").fetchall())
+    conn.close()
+    assert rows == {"me": None, "ref": "MIDDLE"}

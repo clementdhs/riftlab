@@ -70,7 +70,7 @@ def test_only_role_games_get_a_timeline_and_are_stored(raw, conn, tmp_path):
     }
     api = FakeRiot(matches, timeline, {REF: list(matches)}, {})
     with api.client() as client:
-        result = import_player(client, conn, REF, games=20, raw_dir=tmp_path)
+        result = import_player(client, conn, REF, games=20, role="MIDDLE", raw_dir=tmp_path)
         assert result.role_games == 2
         assert result.riot_id is not None
         assert api.count("/timeline") == 2
@@ -78,7 +78,7 @@ def test_only_role_games_get_a_timeline_and_are_stored(raw, conn, tmp_path):
         assert db.known_match_ids(conn) == {"EUW1_1", "EUW1_2"}
 
         calls_before = len(api.calls)
-        again = import_player(client, conn, REF, games=20, raw_dir=tmp_path)
+        again = import_player(client, conn, REF, games=20, role="MIDDLE", raw_dir=tmp_path)
     assert again.role_games == 2
     assert again.downloaded == 0
     assert api.calls[calls_before:] == [f"/lol/match/v5/matches/by-puuid/{REF}/ids"]  # all else from cache/db
@@ -106,13 +106,13 @@ def test_run_keeps_players_with_enough_role_games(raw, conn, tmp_path):
     api = FakeRiot(matches, timeline, {REF: mid_ids, "puuid-08": mid_ids}, pages)
     with api.client() as client:
         summary = run_comparison(
-            client, conn, players=5, games=20, divisions=("I", "II"), min_role_games=3,
+            client, conn, players=5, games=20, divisions=("I", "II"), role="MIDDLE", min_role_games=3,
             raw_dir=tmp_path, log=lambda m: None,
         )
     assert summary.kept == [REF]
     assert summary.skipped == 1
     assert summary.role_games == 3
     assert not any("by-puuid/puuid-01" in c for c in api.calls)  # never import myself as a reference
-    row = conn.execute("SELECT tier, division, is_me FROM players WHERE puuid = ?", (REF,)).fetchone()
-    assert tuple(row) == ("PLATINUM", "I", 0)
+    row = conn.execute("SELECT tier, division, is_me, ref_role FROM players WHERE puuid = ?", (REF,)).fetchone()
+    assert tuple(row) == ("PLATINUM", "I", 0, "MIDDLE")
     assert conn.execute("SELECT COUNT(*) FROM players WHERE puuid = 'puuid-08'").fetchone()[0] == 0

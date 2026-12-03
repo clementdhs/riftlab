@@ -45,16 +45,20 @@ def map_zone(x: int | None, y: int | None) -> str:
     return "jungle bleue" if x + y < 14900 else "jungle rouge"
 
 
+def _roles(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """My roles, most played first; on a tie ADC comes first (my main role)."""
+    return conn.execute(
+        """SELECT role, COUNT(*) n FROM features WHERE role IS NOT NULL
+           GROUP BY role ORDER BY n DESC, role = 'BOTTOM' DESC, role"""
+    ).fetchall()
+
+
 def me(conn: sqlite3.Connection) -> dict | None:
     player = conn.execute("SELECT * FROM players WHERE is_me = 1 LIMIT 1").fetchone()
     if player is None:
         return None
-    role = conn.execute(
-        "SELECT role, COUNT(*) n FROM features WHERE role IS NOT NULL GROUP BY role ORDER BY n DESC LIMIT 1"
-    ).fetchone()
-    roles = conn.execute(
-        "SELECT role, COUNT(*) n FROM features WHERE role IS NOT NULL GROUP BY role ORDER BY n DESC"
-    ).fetchall()
+    roles = _roles(conn)
+    role = roles[0] if roles else None
     return {
         "puuid": player["puuid"],
         "riot_id": player["riot_id"],
@@ -62,6 +66,7 @@ def me(conn: sqlite3.Connection) -> dict | None:
         "division": player["division"],
         "lp": player["lp"],
         "main_role": ROLE_LABELS.get(role["role"]) if role else None,
+        "main_role_value": role["role"] if role else None,
         "roles": [{"value": r["role"], "label": ROLE_LABELS.get(r["role"], r["role"]), "games": r["n"]} for r in roles],
     }
 
@@ -130,7 +135,7 @@ def dashboard(conn: sqlite3.Connection, puuid: str, period: str = "20", role: st
         "cs_curve": curve,
         "recent": recent,
         "deaths_map": _deaths_map(conn, puuid, [g["match_id"] for g in games]),
-        "benchmark": benchmark(conn, puuid, period),
+        "benchmark": benchmark(conn, puuid, period, role or _main_role(conn)),
     }
 
 
@@ -155,8 +160,13 @@ def _frame_means(conn: sqlite3.Connection, where: str, params: list) -> dict[int
     return {r["minute"]: dict(r) for r in rows}
 
 
+def _main_role(conn: sqlite3.Connection) -> str:
+    roles = _roles(conn)
+    return roles[0]["role"] if roles else "BOTTOM"
+
+
 def benchmark(
-    conn: sqlite3.Connection, puuid: str, period: str = "20", role: str = "MIDDLE", tier: str = "PLATINUM"
+    conn: sqlite3.Connection, puuid: str, period: str = "20", role: str = "BOTTOM", tier: str = "PLATINUM"
 ) -> dict:
     """Me vs the reference players of `tier`, at 10 and 15 min, in the same role and ranked solo/duo."""
     my_ids = [g["match_id"] for g in _selected_games(conn, puuid, period, role) if g["queue_id"] == 420]
@@ -164,11 +174,11 @@ def benchmark(
         conn, f"p.puuid = ? AND p.match_id IN ({','.join('?' * len(my_ids)) or 'NULL'})", [puuid, *my_ids]
     )
     ref_where = """p.role = ? AND m.queue_id = 420 AND p.puuid IN (
-        SELECT puuid FROM players WHERE is_me = 0 AND tier = ?)"""
-    ref = _frame_means(conn, ref_where, [role, tier])
+        SELECT puuid FROM players WHERE is_me = 0 AND tier = ? AND ref_role = ?)"""
+    ref = _frame_means(conn, ref_where, [role, tier, role])
     ref_players = conn.execute(
         f"SELECT COUNT(DISTINCT p.puuid) FROM participants p JOIN matches m USING (match_id) WHERE {ref_where}",
-        [role, tier],
+        [role, tier, role],
     ).fetchone()[0]
 
     minutes = []

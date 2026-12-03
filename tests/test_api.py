@@ -177,7 +177,8 @@ def test_sync_job_imports_and_reports(tmp_path, monkeypatch):
 
     monkeypatch.setenv("RIOT_API_KEY", "x")
     monkeypatch.setenv("RIOT_ID", "Player01#TEST")
-    monkeypatch.setattr("riftlab.api.sync.load_prefs", lambda: {"queues": [420], "history": "200"})
+    monkeypatch.setattr("riftlab.api.sync.load_prefs", lambda path: {"queues": [420], "history": "200"})
+    monkeypatch.setattr("riftlab.settings_store.record_sync", lambda path: None)
 
     def factory(key, platform, region):
         return RiotClient(key, platform, region, transport=httpx.MockTransport(handler), sleep=lambda s: None)

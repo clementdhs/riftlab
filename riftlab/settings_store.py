@@ -33,7 +33,9 @@ SEASON_MAX_MATCHES = 1000
 SEASON_START = datetime(2026, 1, 8, tzinfo=UTC)
 DEV_KEY_LIFETIME = timedelta(hours=24)
 
-DEFAULT_PREFS = {"queues": [QUEUE_RANKED_SOLO, QUEUE_RANKED_FLEX], "history": "200"}
+# auto_sync: import new games when the app starts; last_sync_at: end of the last successful sync (UTC).
+DEFAULT_PREFS = {"queues": [QUEUE_RANKED_SOLO, QUEUE_RANKED_FLEX], "history": "200",
+                 "auto_sync": True, "last_sync_at": None}
 
 
 def key_hint(key: str | None) -> str | None:
@@ -50,14 +52,47 @@ def load_prefs(path: Path = PREFS_FILE) -> dict:
     return prefs
 
 
+def _key_expiry(env: dict) -> str | None:
+    key = (env.get("RIOT_API_KEY") or "").strip()
+    saved_at = env.get("RIOT_API_KEY_SAVED_AT") or None
+    if key and saved_at and (env.get("RIOT_API_KEY_TYPE") or "dev") == "dev":
+        return (datetime.fromisoformat(saved_at) + DEV_KEY_LIFETIME).isoformat()
+    return None
+
+
+def key_status(env_path: Path = ENV_FILE, now: datetime | None = None) -> str:
+    """'missing', 'expired' or 'ok', read from .env without ever returning the key.
+
+    A development key whose save date is unknown counts as valid: Riot will say otherwise.
+    """
+    env = dotenv_values(env_path) if env_path.exists() else {}
+    if not (env.get("RIOT_API_KEY") or "").strip():
+        return "missing"
+    expires_at = _key_expiry(env)
+    if expires_at and datetime.fromisoformat(expires_at) <= (now or datetime.now(UTC)):
+        return "expired"
+    return "ok"
+
+
+def record_sync(prefs_path: Path = PREFS_FILE, at: datetime | None = None) -> None:
+    """Remember the end of a successful sync, for the minimum interval of the automatic one."""
+    _write_prefs(prefs_path, last_sync_at=(at or datetime.now(UTC)).isoformat(timespec="seconds"))
+
+
+def _write_prefs(path: Path, **updates) -> None:
+    stored = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({**stored, **updates}), encoding="utf-8")
+    tmp.replace(path)
+
+
 def public_settings(env_path: Path = ENV_FILE, prefs_path: Path = PREFS_FILE) -> dict:
     env = dotenv_values(env_path) if env_path.exists() else {}
     key = (env.get("RIOT_API_KEY") or "").strip()
     key_type = env.get("RIOT_API_KEY_TYPE") or "dev"
     saved_at = env.get("RIOT_API_KEY_SAVED_AT") or None
-    expires_at = None
-    if key and saved_at and key_type == "dev":
-        expires_at = (datetime.fromisoformat(saved_at) + DEV_KEY_LIFETIME).isoformat()
+    expires_at = _key_expiry(env)
     return {
         "riot_id": env.get("RIOT_ID") or "",
         "platform": env.get("PLATFORM") or "euw1",
@@ -78,6 +113,7 @@ def save_settings(
     key_type: str,
     queues: list[int],
     history: str,
+    auto_sync: bool = True,
     api_key: str | None = None,
     env_path: Path = ENV_FILE,
     prefs_path: Path = PREFS_FILE,
@@ -103,8 +139,7 @@ def save_settings(
         updates["RIOT_API_KEY_SAVED_AT"] = datetime.now(UTC).isoformat(timespec="seconds")
     update_env_file(env_path, updates)
 
-    prefs_path.parent.mkdir(parents=True, exist_ok=True)
-    prefs_path.write_text(json.dumps({"queues": queues, "history": history}), encoding="utf-8")
+    _write_prefs(prefs_path, queues=queues, history=history, auto_sync=bool(auto_sync))
 
 
 def update_env_file(path: Path, updates: dict[str, str]) -> None:

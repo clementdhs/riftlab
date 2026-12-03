@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -16,11 +17,21 @@ from riftlab import db, settings_store
 from riftlab.api import queries, wards
 from riftlab.api.sync import SyncJob
 from riftlab.config import PROJECT_ROOT, ConfigError, load_settings
+from riftlab.import_lock import ImportBusy
 from riftlab.riot_client import RiotApiError, RiotAuthError, RiotClient, RiotNotFoundError
 
 WEB_DIST = PROJECT_ROOT / "web" / "dist"
 
-app = FastAPI(title="RiftLab", docs_url="/api/docs", openapi_url="/api/openapi.json")
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    try:  # opening the app imports new games, within the guards of SyncJob
+        app.state.sync.auto_start()
+    except Exception:  # a broken settings file must not keep the app from starting
+        pass
+    yield
+
+
+app = FastAPI(title="RiftLab", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
 app.add_middleware(  # Vite dev server
     CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["*"], allow_headers=["*"],
@@ -227,6 +238,7 @@ class SettingsIn(BaseModel):
     key_type: Literal["dev", "personal"] = "dev"
     queues: list[int]
     history: Literal["100", "200", "season"]
+    auto_sync: bool = True
     api_key: str | None = None  # only sent when the user types a new key
 
 
@@ -269,7 +281,11 @@ def test_connection() -> dict:
 
 @app.post("/api/sync", status_code=202)
 def start_sync() -> dict:
-    if not app.state.sync.start():
+    try:
+        started = app.state.sync.start()
+    except ImportBusy as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if not started:
         raise HTTPException(409, "Une synchronisation est déjà en cours.")
     return app.state.sync.state
 

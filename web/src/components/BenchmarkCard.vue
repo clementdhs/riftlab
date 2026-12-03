@@ -37,7 +37,7 @@ function diffClass(stat: BenchmarkStat, digits: number): string {
 
     <p v-if="!benchmark.ref_players" class="m-0 rounded-lg border border-dashed border-line p-4 text-[13px] text-muted">
       Aucun joueur de comparaison importé. Lance
-      <code class="text-text">python -m riftlab.compare</code> (15 à 20 minutes).
+      <code class="text-text">python -m riftlab.compare</code> (40 minutes environ).
     </p>
     <p v-else-if="!myGames" class="m-0 text-[13px] text-muted">Aucune partie {{ role }} pour ce filtre.</p>
 

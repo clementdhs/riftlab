@@ -164,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     conn = db.connect()
     try:
         settings = load_settings()
-        print("Durée estimée : 15 à 20 minutes (limite de 100 requêtes toutes les 2 minutes).")
+        print("Durée estimée : 40 minutes environ, moins si on relance (limite de 100 requêtes toutes les 2 minutes).")
         with RiotClient(settings.api_key, settings.platform, settings.region) as client:
             summary = run_comparison(client, conn, players=args.players, games=args.games)
         print()

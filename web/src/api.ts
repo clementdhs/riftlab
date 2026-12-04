@@ -177,9 +177,11 @@ export interface MatchDetail {
   }
   gold_curve: { minute: number; diff: number }[]
   my_deaths: { minute: number; x: number | null; y: number | null }[]
-  moments: { time_ms: number; kind: 'good' | 'bad'; title: string; text: string }[]
+  moments: { time_ms: number; kind: 'good' | 'bad'; title: string; text: string; objective: string | null }[]
   versus: VersusRow[]
   lane_phase: LanePhase
+  /** Two or three French sentences about the game (issue #19); one for a remake. */
+  summary: string[]
 }
 
 export interface LanePhase {

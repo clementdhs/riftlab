@@ -105,6 +105,7 @@ def test_death_cost_reads_the_curve_before_and_after():
 
     costs = {c["match_id"]: c for c in live.death_costs(conn, model, "p1")}
     assert set(costs) == {"EUW1_5", "EUW1_7"}
+    assert [c["match_id"] for c in live.death_costs(conn, model, "p1", "EUW1_7")] == ["EUW1_7"]
 
     first = costs["EUW1_5"]
     curve = {c["minute"]: c["p"] for c in live.win_curve(conn, model, "EUW1_5", 100)}

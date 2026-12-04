@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { api, type VersusRow } from '@/api'
 import GoldChart from '@/components/GoldChart.vue'
 import LaneMap from '@/components/LaneMap.vue'
+import MatchSummary from '@/components/MatchSummary.vue'
 import WinChart from '@/components/WinChart.vue'
 import { champion, clock, minutes, num, percent, thousands, timeAgo } from '@/format'
 
@@ -70,6 +71,8 @@ const verdictClass = { good: 'text-accent', bad: 'text-loss', neutral: 'text-tex
         </div>
       </div>
     </section>
+
+    <MatchSummary :sentences="match.data.value.summary" />
 
     <section class="card p-5">
       <div class="flex flex-wrap items-baseline justify-between gap-2">

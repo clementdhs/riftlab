@@ -134,10 +134,15 @@ def get_wards(
 @app.get("/api/matches/{match_id}")
 def get_match(match_id: str, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
     me = _require_me(conn)
+    from riftlab import live, ml, summary
+
     detail = queries.match_detail(conn, me["puuid"], match_id)
     if detail is None:
         raise HTTPException(404, "Partie introuvable.")
-    return detail
+    run = ml.last_run(conn)
+    model = run.get("live_model") if run else None
+    costs = live.death_costs(conn, model, me["puuid"], match_id) if model else []
+    return {**detail, "summary": summary.summarize(detail, costs)}
 
 
 @app.get("/api/matches/{match_id}/win-curve")

@@ -86,6 +86,17 @@ CREATE TABLE IF NOT EXISTS events (
     PRIMARY KEY (match_id, event_idx)
 );
 
+-- Item purchases (issue #14, riftlab/purchases.py), undone purchases left out.
+CREATE TABLE IF NOT EXISTS item_purchases (
+    match_id      TEXT NOT NULL REFERENCES matches(match_id) ON DELETE CASCADE,
+    purchase_idx  INTEGER NOT NULL,        -- order within the match
+    puuid         TEXT NOT NULL,
+    timestamp_ms  INTEGER NOT NULL,
+    item_id       INTEGER NOT NULL,
+    gold          INTEGER,                 -- price paid (components owned deducted); NULL = unknown item
+    PRIMARY KEY (match_id, purchase_idx)
+);
+
 -- Derived table: rebuilt by features.py, never edited by hand.
 CREATE TABLE IF NOT EXISTS features (
     match_id            TEXT PRIMARY KEY REFERENCES matches(match_id) ON DELETE CASCADE,
@@ -125,12 +136,26 @@ CREATE TABLE IF NOT EXISTS goals (
     created_at  TEXT NOT NULL
 );
 
+-- My rank after each sync or import (issue #17): one row per queue I am ranked in, never rebuilt.
+CREATE TABLE IF NOT EXISTS rank_history (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    puuid        TEXT NOT NULL,
+    queue_id     INTEGER NOT NULL,         -- 420 solo/duo, 440 flex
+    recorded_at  TEXT NOT NULL,            -- UTC, ISO 8601
+    tier         TEXT NOT NULL,            -- IRON .. CHALLENGER
+    division     TEXT,                     -- I..IV; none from Master up
+    lp           INTEGER NOT NULL,
+    wins         INTEGER,
+    losses       INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_rank_history ON rank_history(puuid, queue_id, recorded_at);
 CREATE INDEX IF NOT EXISTS idx_participants_puuid ON participants(puuid);
 CREATE INDEX IF NOT EXISTS idx_events_type ON events(match_id, type);
 """
 
 # Latest `PRAGMA user_version` (see _migrate); a database below it is backed up before migrating.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 EARLY_FEATURE_COLUMNS = ("kills_pre15", "kill_diff_15", "wards_pre15", "dragons_pre15")
 DATA_TABLES = ("features","events", "frames", "participants", "matches")
 
@@ -175,6 +200,14 @@ def _migrate(conn: sqlite3.Connection) -> None:
                 (datetime.now(UTC).isoformat(timespec="seconds"),),
             )
             conn.execute("PRAGMA user_version = 2")
+    if version < 3:
+        with conn:  # the rank kept in `players` so far becomes the first solo/duo point
+            conn.execute(
+                "INSERT INTO rank_history (puuid, queue_id, recorded_at, tier, division, lp) "
+                "SELECT puuid, 420, updated_at, tier, division, lp FROM players "
+                "WHERE is_me = 1 AND tier IS NOT NULL AND lp IS NOT NULL AND updated_at IS NOT NULL"
+            )
+            conn.execute("PRAGMA user_version = 3")
     if "ref_role" in columns:
         # Dropped once copied. A process still running older code may add it back: it is ignored then,
         # never copied again (its values would be wrong).
@@ -195,7 +228,7 @@ def known_match_ids(conn: sqlite3.Connection) -> set[str]:
 def insert_match(conn: sqlite3.Connection, rows: dict[str, list[dict]]) -> None:
     """Insert one parsed match (see ingest.parse_match) in a single transaction."""
     with conn:
-        for table in ("matches", "participants", "frames", "events"):
+        for table in ("matches", "participants", "frames", "events", "item_purchases"):
             records = rows[table]
             if not records:
                 continue
@@ -238,6 +271,31 @@ def upsert_player(
         )
         if ref_role:  # adds a role, keeps the ones already recorded
             conn.execute("INSERT OR IGNORE INTO reference_roles (puuid, role) VALUES (?, ?)", (puuid, ref_role))
+
+
+# League entry queue types kept in rank_history, by match queue id.
+RANKED_QUEUES = {"RANKED_SOLO_5x5": 420, "RANKED_FLEX_SR": 440}
+
+
+def save_my_rank(conn: sqlite3.Connection, puuid: str, riot_id: str, entries: list[dict]) -> None:
+    """Store my current rank (from league/v4 entries/by-puuid) after a sync or import: solo/duo in
+    `players`, and one rank_history point per ranked queue. An unranked queue adds no point."""
+    solo = next((e for e in entries if e.get("queueType") == "RANKED_SOLO_5x5"), {})
+    upsert_player(conn, puuid, riot_id, tier=solo.get("tier"), division=solo.get("rank"),
+                  lp=solo.get("leaguePoints"), is_me=True)
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    points = [
+        (puuid, RANKED_QUEUES[e["queueType"]], now, e["tier"], e.get("rank"), e["leaguePoints"],
+         e.get("wins"), e.get("losses"))
+        for e in entries
+        if e.get("queueType") in RANKED_QUEUES and e.get("tier") and e.get("leaguePoints") is not None
+    ]
+    with conn:
+        conn.executemany(
+            "INSERT INTO rank_history (puuid, queue_id, recorded_at, tier, division, lp, wins, losses) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            points,
+        )
 
 
 def my_puuid(conn: sqlite3.Connection) -> str | None:

@@ -526,6 +526,7 @@ def match_detail(conn: sqlite3.Connection, puuid: str, match_id: str) -> dict | 
                 "time_ms": e["timestamp_ms"], "kind": "bad",
                 "title": f"Mort — {map_zone(e['x'], e['y'])}",
                 "text": f"Tué par {killer}." if killer else "Tué par une tourelle ou un monstre.",
+                "objective": None,
             })
         else:
             ours = e["team_id"] == my_team
@@ -534,6 +535,7 @@ def match_detail(conn: sqlite3.Connection, puuid: str, match_id: str) -> dict | 
                 "time_ms": e["timestamp_ms"], "kind": "good" if ours else "bad",
                 "title": f"{label} {'pris par ton équipe' if ours else 'pris par l’équipe adverse'}",
                 "text": "",
+                "objective": e["detail"],
             })
 
     me10, me15 = _frame(conn, match_id, puuid, 10), _frame(conn, match_id, puuid, 15)

@@ -108,6 +108,7 @@ def test_match_detail(client):
     versus = {v["label"]: v for v in m["versus"]}
     assert (versus["CS à 10 min"]["me"], versus["CS à 10 min"]["verdict"]) == (54, "bad")
     assert versus["Or à 15 min"]["me"] == 4467
+    assert len(m["summary"]) == 3 and m["summary"][0].startswith("Lane perdue")  # no model: no death cost
 
 
 def test_match_not_found(client):

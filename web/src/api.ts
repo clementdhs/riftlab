@@ -177,9 +177,11 @@ export interface MatchDetail {
   }
   gold_curve: { minute: number; diff: number }[]
   my_deaths: { minute: number; x: number | null; y: number | null }[]
-  moments: { time_ms: number; kind: 'good' | 'bad'; title: string; text: string }[]
+  moments: { time_ms: number; kind: 'good' | 'bad'; title: string; text: string; objective: string | null }[]
   versus: VersusRow[]
   lane_phase: LanePhase
+  /** Two or three French sentences about the game (issue #19); one for a remake. */
+  summary: string[]
 }
 
 export interface LanePhase {
@@ -359,6 +361,31 @@ export interface WeekReport {
   loss_types_available: boolean
 }
 
+/** One saved rank (issue #17): after a sync, per ranked queue. */
+export interface RankPoint {
+  recorded_at: string
+  tier: string
+  division: string | null
+  lp: number
+  wins: number | null
+  losses: number | null
+  /** 100 per division, 400 per tier, Iron IV 0 LP = 0 (Master and above: 2 800 + LP). */
+  score: number
+}
+
+export interface RankQueue {
+  queue_id: number
+  label: string
+  points: RankPoint[]
+  current: RankPoint
+  /** Score change from the first point to the last. */
+  change: number
+}
+
+export interface RankHistory {
+  queues: RankQueue[]
+}
+
 export interface MlState {
   run: MlRun | null
   min_games: number
@@ -399,7 +426,7 @@ export interface Goals {
   check_games: number
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
@@ -509,6 +536,7 @@ export const api = {
   winCurve: (id: string) => request<WinCurve>(`/matches/${encodeURIComponent(id)}/win-curve`),
   costlyDeaths: () => request<CostlyDeaths>('/deaths/costly?limit=10'),
   week: () => request<WeekReport>('/week'),
+  rank: () => request<RankHistory>('/rank'),
   ml: () => request<MlState>('/ml'),
   trainMl: () => request<MlState>('/ml/train', { method: 'POST' }),
   syncStatus: () => request<SyncState>('/sync/status'),

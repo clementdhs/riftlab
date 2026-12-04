@@ -4,6 +4,8 @@ import { computed } from 'vue'
 import { api, type VersusRow } from '@/api'
 import GoldChart from '@/components/GoldChart.vue'
 import LaneMap from '@/components/LaneMap.vue'
+import MatchSummary from '@/components/MatchSummary.vue'
+import PurchaseTimeline from '@/components/PurchaseTimeline.vue'
 import WinChart from '@/components/WinChart.vue'
 import { champion, clock, minutes, num, percent, thousands, timeAgo } from '@/format'
 
@@ -71,6 +73,8 @@ const verdictClass = { good: 'text-accent', bad: 'text-loss', neutral: 'text-tex
       </div>
     </section>
 
+    <MatchSummary :sentences="match.data.value.summary" />
+
     <section class="card p-5">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 class="card-title">Écart d'or entre les équipes</h2>
@@ -108,6 +112,8 @@ const verdictClass = { good: 'text-accent', bad: 'text-loss', neutral: 'text-tex
         Pas de positions enregistrées pour cette partie.
       </p>
     </section>
+
+    <PurchaseTimeline :match-id="id" />
 
     <section class="flex flex-wrap items-start gap-4">
       <div class="card flex min-w-0 flex-[999_1_560px] flex-col gap-1 p-5">

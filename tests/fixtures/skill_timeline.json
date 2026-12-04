@@ -1,0 +1,371 @@
+{
+ "metadata": {
+  "matchId": "EUW1_1000000001"
+ },
+ "info": {
+  "frameInterval": 60000,
+  "participants": [
+   {
+    "participantId": 1,
+    "puuid": "puuid-01"
+   },
+   {
+    "participantId": 2,
+    "puuid": "puuid-04"
+   },
+   {
+    "participantId": 3,
+    "puuid": "puuid-05"
+   },
+   {
+    "participantId": 4,
+    "puuid": "puuid-02"
+   },
+   {
+    "participantId": 5,
+    "puuid": "puuid-03"
+   },
+   {
+    "participantId": 6,
+    "puuid": "puuid-08"
+   },
+   {
+    "participantId": 7,
+    "puuid": "puuid-06"
+   },
+   {
+    "participantId": 8,
+    "puuid": "puuid-07"
+   },
+   {
+    "participantId": 9,
+    "puuid": "puuid-09"
+   },
+   {
+    "participantId": 10,
+    "puuid": "puuid-10"
+   }
+  ],
+  "frames": [
+   {
+    "timestamp": 0,
+    "participantFrames": {
+     "1": {
+      "currentGold": 500,
+      "goldPerSecond": 0,
+      "jungleMinionsKilled": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "participantId": 1,
+      "position": {
+       "x": 603,
+       "y": 611
+      },
+      "timeEnemySpentControlled": 0,
+      "totalGold": 500,
+      "xp": 0
+     },
+     "2": {
+      "currentGold": 500,
+      "goldPerSecond": 0,
+      "jungleMinionsKilled": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "participantId": 2,
+      "position": {
+       "x": 662,
+       "y": 285
+      },
+      "timeEnemySpentControlled": 0,
+      "totalGold": 500,
+      "xp": 0
+     },
+     "3": {
+      "currentGold": 500,
+      "goldPerSecond": 0,
+      "jungleMinionsKilled": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "participantId": 3,
+      "position": {
+       "x": 362,
+       "y": 135
+      },
+      "timeEnemySpentControlled": 0,
+      "totalGold": 500,
+      "xp": 0
+     },
+     "4": {
+      "currentGold": 500,
+      "goldPerSecond": 0,
+      "jungleMinionsKilled": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "participantId": 4,
+      "position": {
+       "x": 130,
+       "y": 401
+      },
+      "timeEnemySpentControlled": 0,
+      "totalGold": 500,
+      "xp": 0
+     },
+     "5": {
+      "currentGold": 100,
+      "goldPerSecond": 30,
+      "jungleMinionsKilled": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "participantId": 5,
+      "position": {
+       "x": 298,
+       "y": 675
+      },
+      "timeEnemySpentControlled": 0,
+      "totalGold": 500,
+      "xp": 0
+     },
+     "6": {
+      "currentGold": 500,
+      "goldPerSecond": 0,
+      "jungleMinionsKilled": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "participantId": 6,
+      "position": {
+       "x": 14103,
+       "y": 14195
+      },
+      "timeEnemySpentControlled": 0,
+      "totalGold": 500,
+      "xp": 0
+     },
+     "7": {
+      "currentGold": 500,
+      "goldPerSecond": 0,
+      "jungleMinionsKilled": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "participantId": 7,
+      "position": {
+       "x": 14426,
+       "y": 14170
+      },
+      "timeEnemySpentControlled": 0,
+      "totalGold": 500,
+      "xp": 0
+     },
+     "8": {
+      "currentGold": 500,
+      "goldPerSecond": 0,
+      "jungleMinionsKilled": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "participantId": 8,
+      "position": {
+       "x": 14321,
+       "y": 14673
+      },
+      "timeEnemySpentControlled": 0,
+      "totalGold": 500,
+      "xp": 0
+     },
+     "9": {
+      "currentGold": 500,
+      "goldPerSecond": 0,
+      "jungleMinionsKilled": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "participantId": 9,
+      "position": {
+       "x": 14589,
+       "y": 14454
+      },
+      "timeEnemySpentControlled": 0,
+      "totalGold": 500,
+      "xp": 0
+     },
+     "10": {
+      "currentGold": 100,
+      "goldPerSecond": 30,
+      "jungleMinionsKilled": 0,
+      "level": 1,
+      "minionsKilled": 0,
+      "participantId": 10,
+      "position": {
+       "x": 14055,
+       "y": 14493
+      },
+      "timeEnemySpentControlled": 0,
+      "totalGold": 500,
+      "xp": 0
+     }
+    },
+    "events": [
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 1,
+      "levelUpType": "NORMAL",
+      "timestamp": 20000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 6,
+      "skillSlot": 3,
+      "levelUpType": "NORMAL",
+      "timestamp": 21000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 2,
+      "levelUpType": "NORMAL",
+      "timestamp": 80000
+     },
+     {
+      "type": "LEVEL_UP",
+      "participantId": 1,
+      "level": 2,
+      "timestamp": 100000
+     },
+     {
+      "type": "LEVEL_UP",
+      "participantId": 6,
+      "level": 2,
+      "timestamp": 110000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 3,
+      "levelUpType": "NORMAL",
+      "timestamp": 140000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 1,
+      "levelUpType": "EVOLVE",
+      "timestamp": 150000
+     },
+     {
+      "type": "LEVEL_UP",
+      "participantId": 1,
+      "level": 3,
+      "timestamp": 170000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 1,
+      "levelUpType": "NORMAL",
+      "timestamp": 200000
+     },
+     {
+      "type": "LEVEL_UP",
+      "participantId": 1,
+      "level": 4,
+      "timestamp": 240000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 1,
+      "levelUpType": "NORMAL",
+      "timestamp": 260000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 4,
+      "levelUpType": "NORMAL",
+      "timestamp": 320000
+     },
+     {
+      "type": "LEVEL_UP",
+      "participantId": 1,
+      "level": 5,
+      "timestamp": 330000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 1,
+      "levelUpType": "NORMAL",
+      "timestamp": 380000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 1,
+      "levelUpType": "NORMAL",
+      "timestamp": 440000
+     },
+     {
+      "type": "LEVEL_UP",
+      "participantId": 1,
+      "level": 6,
+      "timestamp": 450000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 3,
+      "levelUpType": "NORMAL",
+      "timestamp": 500000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 3,
+      "levelUpType": "NORMAL",
+      "timestamp": 560000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 4,
+      "levelUpType": "NORMAL",
+      "timestamp": 620000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 3,
+      "levelUpType": "NORMAL",
+      "timestamp": 680000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 3,
+      "levelUpType": "NORMAL",
+      "timestamp": 740000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 2,
+      "levelUpType": "NORMAL",
+      "timestamp": 800000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 2,
+      "levelUpType": "NORMAL",
+      "timestamp": 860000
+     },
+     {
+      "type": "SKILL_LEVEL_UP",
+      "participantId": 1,
+      "skillSlot": 2,
+      "levelUpType": "NORMAL",
+      "timestamp": 920000
+     }
+    ]
+   }
+  ]
+ }
+}

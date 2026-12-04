@@ -86,6 +86,25 @@ CREATE TABLE IF NOT EXISTS events (
     PRIMARY KEY (match_id, event_idx)
 );
 
+-- Skill points (SKILL_LEVEL_UP, `NORMAL` only: evolutions are left out) and level-ups (LEVEL_UP),
+-- from the timelines (issue #15). seq = order of the skill point for that player, from 1.
+CREATE TABLE IF NOT EXISTS skill_ups (
+    match_id      TEXT NOT NULL REFERENCES matches(match_id) ON DELETE CASCADE,
+    puuid         TEXT NOT NULL,
+    seq           INTEGER NOT NULL,
+    timestamp_ms  INTEGER NOT NULL,
+    skill_slot    INTEGER NOT NULL,        -- 1 = Q, 2 = W, 3 = E, 4 = R
+    PRIMARY KEY (match_id, puuid, seq)
+);
+
+CREATE TABLE IF NOT EXISTS level_ups (
+    match_id      TEXT NOT NULL REFERENCES matches(match_id) ON DELETE CASCADE,
+    puuid         TEXT NOT NULL,
+    level         INTEGER NOT NULL,        -- level reached (2..18)
+    timestamp_ms  INTEGER NOT NULL,
+    PRIMARY KEY (match_id, puuid, level)
+);
+
 -- Derived table: rebuilt by features.py, never edited by hand.
 CREATE TABLE IF NOT EXISTS features (
     match_id            TEXT PRIMARY KEY REFERENCES matches(match_id) ON DELETE CASCADE,
@@ -132,7 +151,7 @@ CREATE INDEX IF NOT EXISTS idx_events_type ON events(match_id, type);
 # Latest `PRAGMA user_version` (see _migrate); a database below it is backed up before migrating.
 SCHEMA_VERSION = 2
 EARLY_FEATURE_COLUMNS = ("kills_pre15", "kill_diff_15", "wards_pre15", "dragons_pre15")
-DATA_TABLES = ("features","events", "frames", "participants", "matches")
+DATA_TABLES = ("features", "skill_ups", "level_ups", "events", "frames", "participants", "matches")
 
 
 def connect(path: Path | str = DB_PATH, *, check_same_thread: bool = True) -> sqlite3.Connection:
@@ -195,8 +214,8 @@ def known_match_ids(conn: sqlite3.Connection) -> set[str]:
 def insert_match(conn: sqlite3.Connection, rows: dict[str, list[dict]]) -> None:
     """Insert one parsed match (see ingest.parse_match) in a single transaction."""
     with conn:
-        for table in ("matches", "participants", "frames", "events"):
-            records = rows[table]
+        for table in ("matches", "participants", "frames", "events", "skill_ups", "level_ups"):
+            records = rows.get(table)
             if not records:
                 continue
             columns = list(records[0])

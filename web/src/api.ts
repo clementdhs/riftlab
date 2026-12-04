@@ -177,9 +177,11 @@ export interface MatchDetail {
   }
   gold_curve: { minute: number; diff: number }[]
   my_deaths: { minute: number; x: number | null; y: number | null }[]
-  moments: { time_ms: number; kind: 'good' | 'bad'; title: string; text: string }[]
+  moments: { time_ms: number; kind: 'good' | 'bad'; title: string; text: string; objective: string | null }[]
   versus: VersusRow[]
   lane_phase: LanePhase
+  /** Two or three French sentences about the game (issue #19); one for a remake. */
+  summary: string[]
 }
 
 export interface LanePhase {
@@ -359,6 +361,31 @@ export interface WeekReport {
   loss_types_available: boolean
 }
 
+/** One saved rank (issue #17): after a sync, per ranked queue. */
+export interface RankPoint {
+  recorded_at: string
+  tier: string
+  division: string | null
+  lp: number
+  wins: number | null
+  losses: number | null
+  /** 100 per division, 400 per tier, Iron IV 0 LP = 0 (Master and above: 2 800 + LP). */
+  score: number
+}
+
+export interface RankQueue {
+  queue_id: number
+  label: string
+  points: RankPoint[]
+  current: RankPoint
+  /** Score change from the first point to the last. */
+  change: number
+}
+
+export interface RankHistory {
+  queues: RankQueue[]
+}
+
 export interface MlState {
   run: MlRun | null
   min_games: number
@@ -399,7 +426,7 @@ export interface Goals {
   check_games: number
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
@@ -474,6 +501,30 @@ export interface SkillOrders {
   missing_games: number
 }
 
+export interface DuoStats {
+  games: number
+  wins: number
+  winrate: number | null
+  gold_diff_15: number | null
+  cs_at_15: number | null
+  xp_diff_10: number | null
+  deaths_pre15: number | null
+  kill_diff_15: number | null
+  /** Games that lasted 15 min (the 15-minute means rest on them). */
+  games_15: number
+  low_sample: boolean
+}
+
+export interface Duos {
+  games: number
+  overall: DuoStats
+  min_games: number
+  with_support: (DuoStats & { support: string })[]
+  against: (DuoStats & { adc: string; support: string })[]
+  unknown_support: number
+  unknown_enemy: number
+}
+
 /** Query string from the filters that are set (null and '' are left out). */
 function qs(params: Record<string, string | number | null>): string {
   const q = new URLSearchParams()
@@ -497,6 +548,7 @@ export const api = {
     request<Champions>(`/champions${qs({ role, queue })}`),
   wards: (period: Period, role: string | null) =>
     request<WardBenchmark>(`/wards?period=${period}${role ? `&role=${encodeURIComponent(role)}` : ''}`),
+  duos: (queue: number | null) => request<Duos>(`/duos${qs({ queue })}`),
   counterpick: (role: string, opponent: string | null) =>
     request<Counterpick>(`/counterpick${qs({ role, opponent })}`),
   skillOrder: (role: string) => request<SkillOrders>(`/skill-order${qs({ role })}`),
@@ -510,6 +562,7 @@ export const api = {
   winCurve: (id: string) => request<WinCurve>(`/matches/${encodeURIComponent(id)}/win-curve`),
   costlyDeaths: () => request<CostlyDeaths>('/deaths/costly?limit=10'),
   week: () => request<WeekReport>('/week'),
+  rank: () => request<RankHistory>('/rank'),
   ml: () => request<MlState>('/ml'),
   trainMl: () => request<MlState>('/ml/train', { method: 'POST' }),
   syncStatus: () => request<SyncState>('/sync/status'),

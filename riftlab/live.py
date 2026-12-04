@@ -174,12 +174,12 @@ def death_minutes(timestamp_ms: int) -> tuple[int, int]:
     return after - 1, after
 
 
-def death_costs(conn: sqlite3.Connection, model: dict, puuid: str) -> list[dict]:
+def death_costs(conn: sqlite3.Connection, model: dict, puuid: str, match_id: str | None = None) -> list[dict]:
     """Each of my deaths with my team's chance of winning just before and just after it.
 
     Deaths within the same minute of a game share one before/after, so they make one row
     (`deaths` = 2 or more) instead of counting the same drop twice. A death in the last
-    minute of a game has no frame after it and is left out.
+    minute of a game has no frame after it and is left out. `match_id` limits it to one game.
     """
     deaths = pd.read_sql_query(
         """
@@ -188,10 +188,11 @@ def death_costs(conn: sqlite3.Connection, model: dict, puuid: str) -> list[dict]
         JOIN participants p ON p.match_id = e.match_id AND p.puuid = e.victim_puuid
         JOIN matches m ON m.match_id = e.match_id
         WHERE e.type = 'CHAMPION_KILL' AND e.victim_puuid = ? AND m.is_remake = 0
+          AND (? IS NULL OR e.match_id = ?)
         ORDER BY e.match_id, e.timestamp_ms
         """,
         conn,
-        params=[puuid],
+        params=[puuid, match_id, match_id],
     )
     if deaths.empty:
         return []

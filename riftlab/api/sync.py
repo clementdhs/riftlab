@@ -117,12 +117,7 @@ class SyncJob:
                 with self._client_factory(settings.api_key, settings.platform, settings.region) as client:
                     account = client.get_account_by_riot_id(settings.game_name, settings.tag_line)
                     puuid = account["puuid"]
-                    solo = next(
-                        (e for e in client.get_league_entries(puuid) if e.get("queueType") == "RANKED_SOLO_5x5"),
-                        {},
-                    )
-                    db.upsert_player(conn, puuid, settings.riot_id, tier=solo.get("tier"),
-                                     division=solo.get("rank"), lp=solo.get("leaguePoints"), is_me=True)
+                    db.save_my_rank(conn, puuid, settings.riot_id, client.get_league_entries(puuid))
                     for queue in prefs["queues"]:
                         self.state.update(queue=QUEUES.get(queue, str(queue)), done=0, total=0)
                         summary = ingest(client, conn, puuid, count=count, queue=queue, start_time=start_time,

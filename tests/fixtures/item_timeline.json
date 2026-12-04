@@ -1,0 +1,119 @@
+{
+ "metadata": {
+  "matchId": "EUW1_ITEMS"
+ },
+ "info": {
+  "frames": [
+   {
+    "timestamp": 0,
+    "participantFrames": {},
+    "events": [
+     {
+      "timestamp": 5000,
+      "type": "ITEM_PURCHASED",
+      "participantId": 1,
+      "itemId": 1055
+     },
+     {
+      "timestamp": 6000,
+      "type": "ITEM_PURCHASED",
+      "participantId": 1,
+      "itemId": 2003
+     },
+     {
+      "timestamp": 7000,
+      "type": "ITEM_PURCHASED",
+      "participantId": 2,
+      "itemId": 1056
+     }
+    ]
+   },
+   {
+    "timestamp": 240000,
+    "participantFrames": {},
+    "events": [
+     {
+      "timestamp": 240000,
+      "type": "ITEM_PURCHASED",
+      "participantId": 1,
+      "itemId": 1038
+     },
+     {
+      "timestamp": 245000,
+      "type": "ITEM_PURCHASED",
+      "participantId": 1,
+      "itemId": 1001
+     },
+     {
+      "timestamp": 250000,
+      "type": "ITEM_PURCHASED",
+      "participantId": 1,
+      "itemId": 1036
+     },
+     {
+      "timestamp": 252000,
+      "type": "ITEM_UNDO",
+      "participantId": 1,
+      "beforeId": 1036,
+      "afterId": 0,
+      "goldGain": 350
+     },
+     {
+      "timestamp": 253000,
+      "type": "ITEM_PURCHASED",
+      "participantId": 1,
+      "itemId": 3340
+     }
+    ]
+   },
+   {
+    "timestamp": 480000,
+    "participantFrames": {},
+    "events": [
+     {
+      "timestamp": 480000,
+      "type": "ITEM_PURCHASED",
+      "participantId": 1,
+      "itemId": 1037
+     },
+     {
+      "timestamp": 481000,
+      "type": "ITEM_SOLD",
+      "participantId": 1,
+      "itemId": 2003
+     }
+    ]
+   },
+   {
+    "timestamp": 720000,
+    "participantFrames": {},
+    "events": [
+     {
+      "timestamp": 720000,
+      "type": "ITEM_DESTROYED",
+      "participantId": 1,
+      "itemId": 1038
+     },
+     {
+      "timestamp": 720000,
+      "type": "ITEM_DESTROYED",
+      "participantId": 1,
+      "itemId": 1037
+     },
+     {
+      "timestamp": 720000,
+      "type": "ITEM_PURCHASED",
+      "participantId": 1,
+      "itemId": 3031
+     },
+     {
+      "timestamp": 721000,
+      "type": "ITEM_PURCHASED",
+      "participantId": 1,
+      "itemId": 2055
+     }
+    ]
+   }
+  ]
+ }
+}

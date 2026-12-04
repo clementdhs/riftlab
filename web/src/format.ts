@@ -65,6 +65,17 @@ export function rank(tier: string | null, division: string | null, lp: number | 
   return `${TIERS[tier] ?? tier}${apex || !division ? '' : ` ${division}`} · ${lp ?? 0} LP`
 }
 
+const LADDER = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND']
+const DIVISIONS = ['IV', 'III', 'II', 'I']
+
+/** Short rank name of a rank-history score (see RankPoint.score): 1 200 → « Or IV », 2 800 → « Maître ». */
+export function rankStep(score: number): string {
+  const apexStart = LADDER.length * 400
+  if (score >= apexStart) return TIERS.MASTER!
+  const step = Math.max(0, Math.floor(score / 100))
+  return `${TIERS[LADDER[Math.floor(step / 4)]!]} ${DIVISIONS[step % 4]}`
+}
+
 const CHAMPION_NAMES: Record<string, string> = {
   MonkeyKing: 'Wukong', DrMundo: 'Dr. Mundo', JarvanIV: 'Jarvan IV', Nunu: 'Nunu et Willump',
   KogMaw: "Kog'Maw", RekSai: "Rek'Sai", KSante: "K'Sante", Chogath: "Cho'Gath", Khazix: "Kha'Zix",

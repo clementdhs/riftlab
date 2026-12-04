@@ -449,6 +449,30 @@ export interface Counterpick {
   no_data: CounterpickRow[]
 }
 
+export interface DuoStats {
+  games: number
+  wins: number
+  winrate: number | null
+  gold_diff_15: number | null
+  cs_at_15: number | null
+  xp_diff_10: number | null
+  deaths_pre15: number | null
+  kill_diff_15: number | null
+  /** Games that lasted 15 min (the 15-minute means rest on them). */
+  games_15: number
+  low_sample: boolean
+}
+
+export interface Duos {
+  games: number
+  overall: DuoStats
+  min_games: number
+  with_support: (DuoStats & { support: string })[]
+  against: (DuoStats & { adc: string; support: string })[]
+  unknown_support: number
+  unknown_enemy: number
+}
+
 /** Query string from the filters that are set (null and '' are left out). */
 function qs(params: Record<string, string | number | null>): string {
   const q = new URLSearchParams()
@@ -472,6 +496,7 @@ export const api = {
     request<Champions>(`/champions${qs({ role, queue })}`),
   wards: (period: Period, role: string | null) =>
     request<WardBenchmark>(`/wards?period=${period}${role ? `&role=${encodeURIComponent(role)}` : ''}`),
+  duos: (queue: number | null) => request<Duos>(`/duos${qs({ queue })}`),
   counterpick: (role: string, opponent: string | null) =>
     request<Counterpick>(`/counterpick${qs({ role, opponent })}`),
   championBenchmark: (role: string) =>

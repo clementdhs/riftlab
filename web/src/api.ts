@@ -418,6 +418,37 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
+export interface CounterpickSource {
+  games: number
+  wins: number
+  winrate: number | null
+  gold_diff_15: number | null
+  /** Games with a gold figure at 15 min (shorter games have none). */
+  gold_games: number
+}
+
+export interface CounterpickRow {
+  champion: string
+  my_games_on_champion: number
+  my_winrate_on_champion: number | null
+  mine: CounterpickSource
+  platinum: CounterpickSource
+  games: number
+  /** Pooled win rate pulled toward 50 % by prior_games games (ranked rows only). */
+  score?: number
+  gold_diff_15?: number | null
+  gold_games?: number
+}
+
+export interface Counterpick {
+  role: string
+  opponent: string | null
+  opponents: { value: string; mine: number; platinum: number }[]
+  prior_games: number
+  ranked: CounterpickRow[]
+  no_data: CounterpickRow[]
+}
+
 /** Query string from the filters that are set (null and '' are left out). */
 function qs(params: Record<string, string | number | null>): string {
   const q = new URLSearchParams()
@@ -441,6 +472,8 @@ export const api = {
     request<Champions>(`/champions${qs({ role, queue })}`),
   wards: (period: Period, role: string | null) =>
     request<WardBenchmark>(`/wards?period=${period}${role ? `&role=${encodeURIComponent(role)}` : ''}`),
+  counterpick: (role: string, opponent: string | null) =>
+    request<Counterpick>(`/counterpick${qs({ role, opponent })}`),
   championBenchmark: (role: string) =>
     request<ChampionBenchmark>(`/champions/benchmark?role=${encodeURIComponent(role)}`),
   match: (id: string) => request<MatchDetail>(`/matches/${encodeURIComponent(id)}`),

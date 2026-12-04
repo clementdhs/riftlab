@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from riftlab import db, settings_store
-from riftlab.api import queries, wards
+from riftlab.api import counterpick, queries, wards
 from riftlab.api.sync import SyncJob
 from riftlab.config import ConfigError, load_settings
 from riftlab.import_lock import ImportBusy
@@ -111,6 +111,14 @@ def get_champions(
 def get_champion_benchmark(role: str | None = None, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
     me = _require_me(conn)
     return queries.champion_benchmark(conn, me["puuid"], role or queries._main_role(conn))
+
+
+@app.get("/api/counterpick")
+def get_counterpick(
+    opponent: str | None = None, role: str | None = None, conn: sqlite3.Connection = Depends(get_conn),
+) -> dict:
+    me = _require_me(conn)
+    return counterpick.counterpick(conn, me["puuid"], opponent or None, role or None)
 
 
 @app.get("/api/wards")

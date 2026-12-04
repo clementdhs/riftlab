@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from riftlab import db, settings_store
 from riftlab.api import counterpick, queries, rank, wards
+from riftlab.api import builds as item_builds
 from riftlab.api.sync import SyncJob
 from riftlab.config import ConfigError, load_settings
 from riftlab.import_lock import ImportBusy
@@ -161,6 +162,23 @@ def get_win_curve(match_id: str, conn: sqlite3.Connection = Depends(get_conn)) -
         return {"curve": [], "model": None}
     info = {k: model[k] for k in ("train_games", "test_games", "test", "my_games")}
     return {"curve": live.win_curve(conn, model, match_id, team[0]), "model": info}
+
+
+@app.get("/api/matches/{match_id}/purchases")
+def get_match_purchases(match_id: str, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+    me = _require_me(conn)
+    found = item_builds.match_purchases(conn, match_id, me["puuid"])
+    if found is None:
+        raise HTTPException(404, "Partie introuvable.")
+    return found
+
+
+@app.get("/api/builds")
+def get_builds(
+    role: str | None = None, champion: str | None = None, conn: sqlite3.Connection = Depends(get_conn),
+) -> dict:
+    me = _require_me(conn)
+    return item_builds.builds(conn, me["puuid"], role or None, champion or None)
 
 
 @app.get("/api/deaths/costly")

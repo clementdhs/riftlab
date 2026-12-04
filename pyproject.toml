@@ -28,5 +28,8 @@ ml = ["pandas>=3.0", "scikit-learn>=1.8", "lightgbm>=4.7", "shap>=0.54"]
 [tool.setuptools.packages.find]
 include = ["riftlab*"]
 
+[tool.setuptools.package-data]
+riftlab = ["item_catalog.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

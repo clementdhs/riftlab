@@ -86,6 +86,17 @@ CREATE TABLE IF NOT EXISTS events (
     PRIMARY KEY (match_id, event_idx)
 );
 
+-- Item purchases (issue #14, riftlab/purchases.py), undone purchases left out.
+CREATE TABLE IF NOT EXISTS item_purchases (
+    match_id      TEXT NOT NULL REFERENCES matches(match_id) ON DELETE CASCADE,
+    purchase_idx  INTEGER NOT NULL,        -- order within the match
+    puuid         TEXT NOT NULL,
+    timestamp_ms  INTEGER NOT NULL,
+    item_id       INTEGER NOT NULL,
+    gold          INTEGER,                 -- price paid (components owned deducted); NULL = unknown item
+    PRIMARY KEY (match_id, purchase_idx)
+);
+
 -- Derived table: rebuilt by features.py, never edited by hand.
 CREATE TABLE IF NOT EXISTS features (
     match_id            TEXT PRIMARY KEY REFERENCES matches(match_id) ON DELETE CASCADE,
@@ -217,7 +228,7 @@ def known_match_ids(conn: sqlite3.Connection) -> set[str]:
 def insert_match(conn: sqlite3.Connection, rows: dict[str, list[dict]]) -> None:
     """Insert one parsed match (see ingest.parse_match) in a single transaction."""
     with conn:
-        for table in ("matches", "participants", "frames", "events"):
+        for table in ("matches", "participants", "frames", "events", "item_purchases"):
             records = rows[table]
             if not records:
                 continue

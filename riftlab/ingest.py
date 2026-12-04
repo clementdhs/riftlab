@@ -93,6 +93,8 @@ def parse_match(match: dict, timeline: dict) -> dict[str, list[dict]]:
 
     frame_rows = []
     event_rows = []
+    skill_rows = []
+    level_rows = []
     for minute, frame in enumerate(timeline["info"]["frames"]):
         for pid, pf in frame["participantFrames"].items():
             position = pf.get("position") or {}
@@ -112,9 +114,12 @@ def parse_match(match: dict, timeline: dict) -> dict[str, list[dict]]:
         for event in frame.get("events", []):
             if event.get("type") in KEPT_EVENT_TYPES:
                 event_rows.append(_event_row(match_id, len(event_rows), event, pid_to_puuid, pid_to_team))
+            elif (row := _progress_row(match_id, event, pid_to_puuid, skill_rows)) is not None:
+                (skill_rows if "skill_slot" in row else level_rows).append(row)
 
     return {
         "matches": [match_row], "participants": participant_rows, "frames": frame_rows, "events": event_rows,
+        "skill_ups": skill_rows, "level_ups": level_rows,
         "item_purchases": purchases.parse_purchases(match_id, timeline, pid_to_puuid),
     }
 
@@ -171,6 +176,20 @@ def _event_row(match_id: str, idx: int, event: dict, pid_to_puuid: dict, pid_to_
         "x": position.get("x"),
         "y": position.get("y"),
     }
+
+
+def _progress_row(match_id: str, event: dict, pid_to_puuid: dict, skill_rows: list[dict]) -> dict | None:
+    """A skill point (SKILL_LEVEL_UP, evolutions left out) or a level-up (LEVEL_UP) row, else None."""
+    puuid = pid_to_puuid.get(event.get("participantId"))
+    if puuid is None:
+        return None
+    if event.get("type") == "SKILL_LEVEL_UP" and event.get("levelUpType", "NORMAL") == "NORMAL":
+        seq = 1 + sum(r["puuid"] == puuid for r in skill_rows)
+        return {"match_id": match_id, "puuid": puuid, "seq": seq,
+                "timestamp_ms": event["timestamp"], "skill_slot": event["skillSlot"]}
+    if event.get("type") == "LEVEL_UP":
+        return {"match_id": match_id, "puuid": puuid, "level": event["level"], "timestamp_ms": event["timestamp"]}
+    return None
 
 
 # --- raw cache ----------------------------------------------------------------------

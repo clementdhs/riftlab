@@ -7,6 +7,7 @@ import ChampionBenchmark from '@/components/ChampionBenchmark.vue'
 import CounterPick from '@/components/CounterPick.vue'
 import ItemBuild from '@/components/ItemBuild.vue'
 import QueueFilter from '@/components/QueueFilter.vue'
+import SkillOrder from '@/components/SkillOrder.vue'
 import { champion, num, percent, signed } from '@/format'
 
 const me = useQuery({ queryKey: ['me'], queryFn: api.me })
@@ -163,6 +164,7 @@ const goldClass = (v: number | null) => (v === null || Math.round(v) === 0 ? '' 
     <p v-else-if="bench.error.value" class="text-loss" role="alert">{{ bench.error.value.message }}</p>
     <ChampionBenchmark v-else-if="bench.data.value" :data="bench.data.value" />
     <CounterPick v-if="role !== null" :role="role" />
+    <SkillOrder v-if="role !== null" :role="role" />
     <ItemBuild v-if="role !== null" :role="role" />
     <BotDuo v-if="role === 'BOTTOM' || role === null" :queue="queue" />
 

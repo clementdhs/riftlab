@@ -476,6 +476,31 @@ export interface Counterpick {
   no_data: CounterpickRow[]
 }
 
+/** Most frequent value among `games` games that have one (`count` of them). */
+export interface SkillFrequent {
+  value: string | null
+  count: number
+  games: number
+}
+
+export interface SkillSummary {
+  games: number
+  /** Max order of Q, W, E, e.g. "Q > E > W". */
+  order: SkillFrequent
+  /** Skills of the first three points, e.g. "Q W E". */
+  opening: SkillFrequent
+  level6_min: number | null
+  level6_games: number
+}
+
+export interface SkillOrders {
+  role: string
+  tier: string
+  champions: { champion: string; mine: SkillSummary; platinum: SkillSummary }[]
+  /** My games in the role imported before skill data existed (until a rebuild). */
+  missing_games: number
+}
+
 export interface DuoStats {
   games: number
   wins: number
@@ -526,6 +551,7 @@ export const api = {
   duos: (queue: number | null) => request<Duos>(`/duos${qs({ queue })}`),
   counterpick: (role: string, opponent: string | null) =>
     request<Counterpick>(`/counterpick${qs({ role, opponent })}`),
+  skillOrder: (role: string) => request<SkillOrders>(`/skill-order${qs({ role })}`),
   championBenchmark: (role: string) =>
     request<ChampionBenchmark>(`/champions/benchmark?role=${encodeURIComponent(role)}`),
   match: (id: string) => request<MatchDetail>(`/matches/${encodeURIComponent(id)}`),

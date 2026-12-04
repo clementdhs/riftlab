@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from riftlab import backup, db
+from riftlab import backup, db, purchases
 from riftlab.backup import BackupError
 from riftlab.config import ConfigError, load_settings
 from riftlab.features import rebuild_features
@@ -113,7 +113,10 @@ def parse_match(match: dict, timeline: dict) -> dict[str, list[dict]]:
             if event.get("type") in KEPT_EVENT_TYPES:
                 event_rows.append(_event_row(match_id, len(event_rows), event, pid_to_puuid, pid_to_team))
 
-    return {"matches": [match_row], "participants": participant_rows, "frames": frame_rows, "events": event_rows}
+    return {
+        "matches": [match_row], "participants": participant_rows, "frames": frame_rows, "events": event_rows,
+        "item_purchases": purchases.parse_purchases(match_id, timeline, pid_to_puuid),
+    }
 
 
 def _riot_id(p: dict) -> str | None:

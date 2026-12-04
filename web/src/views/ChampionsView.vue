@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { ApiError, api, type ChampionStats } from '@/api'
 import ChampionBenchmark from '@/components/ChampionBenchmark.vue'
 import CounterPick from '@/components/CounterPick.vue'
+import ItemBuild from '@/components/ItemBuild.vue'
 import QueueFilter from '@/components/QueueFilter.vue'
 import { champion, num, percent, signed } from '@/format'
 
@@ -161,6 +162,7 @@ const goldClass = (v: number | null) => (v === null || Math.round(v) === 0 ? '' 
     <p v-else-if="bench.error.value" class="text-loss" role="alert">{{ bench.error.value.message }}</p>
     <ChampionBenchmark v-else-if="bench.data.value" :data="bench.data.value" />
     <CounterPick v-if="role !== null" :role="role" />
+    <ItemBuild v-if="role !== null" :role="role" />
 
     <section class="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4">
       <div

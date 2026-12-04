@@ -361,6 +361,31 @@ export interface WeekReport {
   loss_types_available: boolean
 }
 
+/** One saved rank (issue #17): after a sync, per ranked queue. */
+export interface RankPoint {
+  recorded_at: string
+  tier: string
+  division: string | null
+  lp: number
+  wins: number | null
+  losses: number | null
+  /** 100 per division, 400 per tier, Iron IV 0 LP = 0 (Master and above: 2 800 + LP). */
+  score: number
+}
+
+export interface RankQueue {
+  queue_id: number
+  label: string
+  points: RankPoint[]
+  current: RankPoint
+  /** Score change from the first point to the last. */
+  change: number
+}
+
+export interface RankHistory {
+  queues: RankQueue[]
+}
+
 export interface MlState {
   run: MlRun | null
   min_games: number
@@ -486,6 +511,7 @@ export const api = {
   winCurve: (id: string) => request<WinCurve>(`/matches/${encodeURIComponent(id)}/win-curve`),
   costlyDeaths: () => request<CostlyDeaths>('/deaths/costly?limit=10'),
   week: () => request<WeekReport>('/week'),
+  rank: () => request<RankHistory>('/rank'),
   ml: () => request<MlState>('/ml'),
   trainMl: () => request<MlState>('/ml/train', { method: 'POST' }),
   syncStatus: () => request<SyncState>('/sync/status'),

@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from riftlab import db, settings_store
-from riftlab.api import counterpick, queries, wards
+from riftlab.api import counterpick, queries, rank, wards
 from riftlab.api.sync import SyncJob
 from riftlab.config import ConfigError, load_settings
 from riftlab.import_lock import ImportBusy
@@ -187,6 +187,13 @@ def get_week(conn: sqlite3.Connection = Depends(get_conn)) -> dict:
 
     me = _require_me(conn)
     return weekly.weekly(conn, me["puuid"], ml.last_run(conn))
+
+
+@app.get("/api/rank")
+def get_rank(conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+    """My rank and LP after each sync, per ranked queue (issue #17)."""
+    puuid = db.my_puuid(conn)
+    return rank.rank_history(conn, puuid) if puuid else {"queues": []}
 
 
 # --- goals (issue #4) ----------------------------------------------------------------

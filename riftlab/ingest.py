@@ -307,11 +307,7 @@ def main(argv: list[str] | None = None) -> int:
             _backup(args, "ingest")
             account = client.get_account_by_riot_id(settings.game_name, settings.tag_line)
             puuid = account["puuid"]
-            solo = next((e for e in client.get_league_entries(puuid) if e.get("queueType") == "RANKED_SOLO_5x5"), {})
-            db.upsert_player(
-                conn, puuid, settings.riot_id,
-                tier=solo.get("tier"), division=solo.get("rank"), lp=solo.get("leaguePoints"), is_me=True,
-            )
+            db.save_my_rank(conn, puuid, settings.riot_id, client.get_league_entries(puuid))
             summary = ingest(client, conn, puuid, count=args.count, queue=args.queue)
 
         total = db.count_my_matches(conn, puuid, args.queue)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { champion, clock, num, percent, rank, signed, thousands, timeAgo } from './format'
+import { champion, clock, num, percent, rank, rankStep, signed, thousands, timeAgo } from './format'
 
 describe('French formatting', () => {
   it('uses a comma and a real minus sign', () => {
@@ -20,6 +20,9 @@ describe('French formatting', () => {
     expect(rank('GOLD', 'II', 54)).toBe('Or II · 54 LP')
     expect(rank('MASTER', 'I', 120)).toBe('Maître · 120 LP')
     expect(rank(null, null, null)).toBe('Non classé')
+    expect(rankStep(1200)).toBe('Or IV')
+    expect(rankStep(1599)).toBe('Or I')
+    expect(rankStep(2800)).toBe('Maître')
     expect(champion('TwistedFate')).toBe('Twisted Fate')
     expect(champion('MonkeyKing')).toBe('Wukong')
     expect(timeAgo(0, 2 * 3_600_000)).toBe('il y a 2 h')

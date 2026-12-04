@@ -9,6 +9,7 @@ import GoalsSection from '@/components/GoalsSection.vue'
 import KpiCard from '@/components/KpiCard.vue'
 import MatchRow from '@/components/MatchRow.vue'
 import QueueFilter from '@/components/QueueFilter.vue'
+import RankCard from '@/components/RankCard.vue'
 import WardsCard from '@/components/WardsCard.vue'
 import WeeklyCard from '@/components/WeeklyCard.vue'
 import { num, percent, rank, signed } from '@/format'
@@ -116,6 +117,8 @@ const hotspot = computed(() => {
       <section class="flex flex-wrap items-start gap-4">
         <div class="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
           <WeeklyCard />
+
+          <RankCard />
 
           <GoalsSection :role="role" :queue="queue" :roles="me.data.value.roles" />
 
